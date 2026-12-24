@@ -153,7 +153,7 @@ function takeHome() { const a = document.createElement('a'); strip(lastStills, {
 function button(label, x, y, size, act, o = {}) { const w = measure(label, size, o), id = 'b:' + label, on = hover?.id === id; text(U, label, x, y, size, { align: 'center', color: on ? '#fff' : o.color || BONE, seed: 5, ...o }); if (on) { U.fillStyle = RED; U.fillRect(x - w / 2, y + size * .22, w, Math.max(2, size * .08)) } hits.push({ id, x: x - w / 2 - 16, y: y - size * .35 - (o.hit || Math.max(44, size * 1.6)) / 2, w: w + 32, h: o.hit || Math.max(44, size * 1.6), act }) }
 // what the camera has to say, on every screen
 function eyeLine(plate) {
-  const s = clock2() - askEye < 6 ? 'Press C once more to open the camera. Only the joints of your hand are read, no picture is kept.' : real.text; if (!s) return
+  const s = clock2() - askEye < 6 ? 'Press C once more to open the camera. Only the joints of your hand are read, no picture is kept.'  : real.active && state !== 'show' ? real.sees ? 'The projector sees your hand. ' + (state === 'pause' ? 'Go on when you like.' : 'Take your seat.') : 'Raise your real hand in front of the camera.' : real.text; if (!s) return
   const q = clamp(W / 60, 16, 24), L = wrap(s, q, Math.min(W * .92, 980), { font: 'hand' }); if (plate) { U.fillStyle = 'rgba(8,6,5,.9)'; U.fillRect(0, 0, W, 30 + L.length * q * 1.4) }
   L.forEach((l, i) => text(U, l, W / 2, 20 + q + i * q * 1.4, q, { align: 'center', color: BONE, font: 'hand', seed: 4 }))
 }

@@ -128,6 +128,8 @@ export class RealHand {
   on(type, fn) { (this._ev[type] ||= []).push(fn); return this }
   _emit(type, x) { for (const f of this._ev[type] || []) f(x) }
   _status(s, detail = '') { this.detail = detail; if (s === this.status) return; this.status = s; this._since0 = this.clock(); this._emit('status', s) }
+  // is there a hand in front of the camera right now? Also true on the poster, where nobody calls apply()
+  get sees() { return this.active && this.main.live && this.clock() - this.main.at < .7 }
   // what to show right now ('' = nothing). Good and bad news leave by themselves
   get text() { const t = this.clock() - (this._since0 || 0), s = this.status; if (s === 'tracking' ? t > 2.5 : s === 'searching' ? t < .8 : s === 'denied' || s === 'unavailable' ? t > 9 : false) return ''; return this.detail === 'loading' && this.share > 0 ? `The projectionist is putting on his glasses, ${Math.round(this.share * 100)} percent. Only the first time.` : REAL_TEXT[this.detail] || REAL_TEXT[s] || '' }
 
