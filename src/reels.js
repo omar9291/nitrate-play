@@ -1,23 +1,14 @@
-// The script. Five reels, one ending that depends on you.
+// The first half of the script: five reels, and the late show. The second half has a file for every reel, film() at the bottom plays them all.
 import { FW, FH, GROUND, clamp, lerp, smooth, hash, TAU } from './const.js'
 import { SOULS } from './world.js'
 import { drawLensView } from './sets.js'
-import { CAST } from './puppets.js'
-import { creditRows } from './souvenir.js'
-
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-const LIFTED = {                                              // what they say when the ground goes away for the first time
-  tilly: 'Higher.', baker: 'I can see my own roof from here. It needs work.', widow: 'At my age!',
-  constable: 'You are under arrest. Put me down, and you are under arrest.', mayor: 'I demand to be put down with ceremony.', professor: 'Fascinating. It has fingerprints.',
-  fiddler: 'Play something, they said. See the world, they said.', lamplighter: 'Sixty years I needed a ladder for this.', cat: '...',
-}
-
-// what the clock says on your side of the light
-function roomTime(now = new Date()) {
-  const h = now.getHours(), m = now.getMinutes(), N = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'], q = Math.round(m / 15), H = N[(h + (q > 2 ? 1 : 0)) % 12], t = q === 0 ? H + ' o\u2019clock' : q === 1 ? 'a quarter past ' + H : q === 2 ? 'half past ' + H : q === 3 ? 'a quarter to ' + H : H + ' o\u2019clock'
-  const mo = now.getMonth(), da = now.getDate(), day = mo === 11 && da === 24 ? 'It is Christmas Eve, about ' + t + '.' : mo === 11 && (da === 25 || da === 26) ? 'It is Christmas, about ' + t + '.' : mo === 11 && da === 31 || !mo && da === 1 ? 'The year is changing in there. It is about ' + t + '.' : 'It is about ' + t + ' in there.'
-  return day + ' ' + (h < 5 ? 'Somebody should be asleep.' : h < 11 ? 'A film in the morning. I like this person.' : h < 18 ? 'Outside it is day. Somebody chose the dark.' : 'A whole evening, and somebody gave it to us.')
-}
+import { END, LATE, LIFTED, NEED, dist, roomTime } from './script.js'
+import { reel6 } from './reel6.js'
+import { reel7 } from './reel7.js'
+import { reel8 } from './reel8.js'
+import { reel9 } from './reel9.js'
+import { reel10 } from './reel10.js'
+import { ending } from './ending.js'
 
 function * intro(d) {
   d.to.house = .12; d.to.zoom = 1.3; d.rate.zoom = .35; d.sound.mood('overture', 1); d.sound.event('gong'); yield 1.2
@@ -63,7 +54,7 @@ function * reel1(d) {
   sound.mood('silence', .15); sound.event('notice'); for (const a of w.actors) { a.scripted = true; a.act('lookup', 99); a.emote('!', 1.8); a.seen = true }
   d.photo('notice', .7); yield 1.9
   yield () => stuck
-  yield * d.card('speech', d.shows ? 'Mother. It has come back.' : 'Mother. The sky has fingers.', { who: 'tilly' })
+  yield * d.card('speech', d.shows ? 'Papa. It has come back.' : 'Papa. The sky has fingers.', { who: 'tilly' })
   yield * d.card('speech', d.shows ? 'Set another place at the table. A large one.' : 'Nobody move. Perhaps it only wants bread.', { who: 'baker' })
   for (const a of w.actors) a.act('cower', 3); baker.walk(cx + 470, { run: true }); widow.walk(cx - 470, { run: true }); con.walk(cx + 390, { run: true }); cat.walk(cx - 400, { run: true }); tilly.act('lookup', 99)
   sound.mood('curious', 1); yield 1.2
@@ -180,7 +171,7 @@ function * reel3(d) {
       yield 1.1; if (!war) return; const k = d.handIn(60) ? w.toWorld(hand.palm.x, hand.palm.y) : { x: cx - 100, y: 380 }
       const mx = C.x - 78, my = GROUND - 92, T = .95, vx = (k.x - mx) / T, vy = (k.y - my - .5 * 1500 * .55 * T * T) / T
       cannon.opt.rot = clamp(Math.atan2(-vy, -vx), 0, 1.2) * .8; con.act('push', 1); yield .5; if (!war) return
-      const b = w.put('cannonball', mx, my, { r: 26, s: 1, grav: .55, ghost: true }); b.state = 'free'; b.vx = vx; b.vy = vy; b.vr = 6; shots++; cannon.x += 14; sound.event('cannon', { pan: w.pan(mx) }); w.shake = 1; w.env.smoke = 1; d.env('smoke', 0, 2)
+      const b = w.put('cannonball', mx, my, { r: 26, s: 1, grav: .55, ghost: true }); b.state = 'free'; b.vx = vx; b.vy = vy; b.vr = 6; shots++; cannon.x += 14; sound.event('cannon', { pan: w.pan(mx) }); w.shake = 1; w.env.smoke = 1   // it hangs over the town for the whole war
       b.think = () => { if (b.hit || b.state === 'held') return; const f = w.toFilm(b.x, b.y); if (hand.solid && hand.present > .6 && hand.sdf(f.x, f.y) < 4) { b.hit = 1; b.ghost = false; hits++; d.knock.x += clamp(b.vx * .11, -90, 90); d.knock.y += clamp(b.vy * .08, -60, 60); b.vx *= -.22; b.vy = -160; sound.event('drop', { gain: 1 }) } }
       b.onLost = () => {}; yield 1.6; cannon.x = C.x
     }
@@ -292,53 +283,26 @@ function * reel5(d) {
     if (t > 75 && next >= SITES.length && Math.floor(t) % 9 === 0 && d.lastSite !== Math.floor(t)) { d.lastSite = Math.floor(t); d.burn.ignite(120 + hash(t | 0) * 960, 120 + hash((t | 0) + 5) * 640, 30) }
     yield .1
   }
-  d.mark = null; d.task = null; d.whisper(null); if (w.held) w.held = null
+  d.mark = null; d.task = null; d.whisper(null); if (w.held) w.held = null; w.remember()
   yield 1; d.power = 2.2; d.fireRate = 1.6; sound.tension(1); yield 1.4; sound.event('tear'); sound.mood('silence', .1); sound.loop('fire', 0); sound.loop('projector', .12); d.look.slip = 1; d.to.slip = 1; d.rate.blank = 3; d.to.blank = 1; yield 1.2; d.burning = false; d.burn.clear(); w.frozenAll = false; d.black = true; d.look.slip = 0; d.to.slip = 0
 }
 
-// ------------------------------------------------------------------ AFTER THE FILM
-function * after(d) {
-  const { w, sound, hand } = d; d.reel = 6; d.cardNow = null; d.tone('card', 9); d.to.blank = 1; d.to.exposure = 1; d.rate.zoom = .28; d.to.zoom = 1; d.on?.finished?.()
-  const saved = [...new Set([...(d.seated || []), ...w.saved])], tilly = saved.includes('tilly'); yield 5.5
-  if (tilly) {
-    sound.mood('elegy', 2); yield 2.5
-    d.small = { on: true, t: 0, wave: 0 }; sound.event('hop', { gain: .3 }); yield 3.4                       // a small hand rises from row A
-    d.small.wave = 1; sound.theme('tilly', 'violin soft major'); d.whisper('Wave back.'); d.task = { id: 'waveback', kind: 'waveback', at: () => d.small.at || { x: 420, y: 520 } }
-    const near = () => d.small.at && dist(hand.palm, d.small.at) < 330; let shook = false; const off = hand.on('shake', () => shook = true)
-    yield * d.held(() => near() || shook, .8, 25); off?.(); d.whisper(null); d.task = null; d.small.touch = 1; sound.event('moon'); sound.mood('finale', 1); d.flags.waved = true; d.photo('wave', 3.2); yield 6.5
-    d.small.pose = d.flags.learned || 'rabbit'; sound.event('snap', { gain: .3 }); yield 3.4; if (saved.includes('mayor')) { sound.event('laugh', { gain: .3, pan: -.4 }); d.whisper('...Ha.') } yield 3.6; d.whisper(null); d.small.pose = 'open'; yield 1.2
-  } else {                                                    // no small hand. But the kite was in no fire: it was in your hand first
-    const left = SOULS.length - saved.length; sound.mood('elegy', 2); yield 2; d.whisper(saved.length ? (left > 1 ? left + ' seats in row A stay empty. One of them is a small one.' : 'One seat in row A stays empty. It is a small one.') : 'Nobody came out of the picture.'); yield 5; d.whisper(null)
-    if (!w.set) w.use(d.prepare('square')); w.actors = []; w.things = []; w.on = {}; w.exits = false; w.cut(600); d.tone('card', 99); d.black = false; const kite = w.put('kite', 640, -90, { r: 70, s: 1.9, grav: .05, drag: 1.1, cy: 70 }); kite.think = () => { if (kite.state !== 'held' && kite.y < 640) { kite.x += Math.sin(d.time * 1.7) * 3.2; kite.rot = Math.sin(d.time * 1.7) * .3 } }
-    d.lens = c => { c.fillStyle = '#fff'; c.fillRect(0, 0, FW, FH); kite.draw(c) }; d.rate.blank = 5; d.to.blank = 0; sound.event('kite'); yield 3.2
-    d.task = { id: 'kite2', kind: 'grab', at: () => kite.body() }; const got = yield * d.until(() => kite.state === 'held', 16); d.task = null
-    if (got) { sound.theme('tilly'); yield 1.6; d.whisper('Keep it. She will ask for it tomorrow.') } else d.whisper('It will still be here tomorrow.')
-    sound.mood('finale', 1.5); yield 6.5; d.whisper(null); d.to.blank = 1; yield 1; kite.live = false; if (w.held) w.held = null; d.lens = 0; d.black = true
-  }
-  // credits, printed on the bare light
-  const R = creditRows(d.stills), E = [{ head: 'KLEINLICHT' }, { gap: 40 }]
-  for (const id of SOULS) E.push({ left: CAST[id].name, right: saved.includes(id) ? 'row A' : 'went into the light' })
-  E.push({ gap: 40 }, { left: 'THE HAND', right: 'YOU' }, ...R.slice(0, 2), { gap: 30 }, { left: 'People carried', right: String(d.stats.lifted) }, { left: 'People dropped into the river', right: String(d.stats.dropped) }, { left: 'Wars', right: '1' }, { left: 'Moons lit', right: '1' }, ...R.slice(2), { gap: 30 }, { left: 'Directed by', right: 'he went home in reel four' }, { gap: 40 }, { head: saved.length === 9 ? 'EVERY SEAT IS TAKEN' : saved.length ? 'THE FILM RUNS AGAIN TOMORROW' : 'THE SEATS ARE STILL EMPTY' })
-  d.skip = false; d.credits = { t: 0, entries: E, y: 0 }; sound.mood('credits', 2); if (saved.length) sound.event('applause', { gain: .8 }); d.to.house = .55
-  yield () => d.credits.t * 78 > (d.credits.h || 1400) + 620 || d.skip && d.credits.t > 3
-  d.small && (d.small.on = false); d.to.lamp = 0; sound.event('stop'); sound.loop('projector', 0); d.to.house = 1; d.to.curtain = 0; sound.event('curtain'); yield 4; sound.mood('silence', 3); d.credits = null; d.done = true
-}
-
 // ------------------------------------------------------------------ THE LATE SHOW: nobody left to give orders
+const OUT = { mouse: 'No script tonight. Tilly is out.' }, KEYS = { mouse: 'Keys 1 to 7 are your figures, R makes rain, N turns to the next place.', real: 'Your own hand makes the figures, R makes rain, N turns to the next place.', touch: 'The small pictures are your figures. The words at the top make rain and turn to the next place.' }
 function * late(d) {
-  const { w, sound, hand } = d; d.reel = 7; d.learn('near', 'flat', 'wolf', 'bird', 'rabbit', 'point'); d.black = true
+  const { w, sound, hand } = d; d.enter(LATE); d.late = true; if (d.ended) d.hall = []; const eight = d.ended, HERE = SOULS.filter(q => !eight || q !== 'tilly'); d.learn('near', 'flat', 'wolf', 'bird', 'rabbit', 'point'); if (eight) d.learn('scissors')
   yield * d.card('title', 'IN WHICH YOU DECIDE', { sub: 'THE LATE SHOW' })
   const PLACES = [['square', 'amber', 'morning'], ['river', 'rose', 'curious'], ['rampart', 'war', 'morning'], ['roof', 'moon', 'night']]; let at = 0
   d.keys = { KeyN: () => { at = (at + 1) % 4; d.go = true }, KeyR: () => { d.wet = !d.wet } }
   while (true) {
     d.go = false; d.wet = false; d.waltzing = false; d.stopBg(); const [id, tone, mood] = PLACES[at], s = d.scene(id, { grade: tone, mood }), cx = id === 'river' ? 700 : clamp(s.width / 2, 600, s.width - 600); w.cut(cx); w.minX = cx - 560; w.maxX = cx + 560
     if (id === 'roof') { s.state.moonLit = 1; w.env.night = .7; w.env.lampsLit = 1; w.env.haze = .5 } else w.env.haze = 0
-    const P = SOULS.map((q, i) => { const a = w.add(q, cx - 470 + i * 117, i % 2 ? 1 : -1); a.free = [w.minX + 40, w.maxX - 40]; a.trust = Math.max(a.trust, .35); a.seen = true; return a }); w.get('fiddler').p.hold = 'violin'; w.get('widow').p.hold = 'umbrella'
+    const P = HERE.map((q, i) => { const a = w.add(q, cx - 470 + i * 117, i % 2 ? 1 : -1); a.free = [w.minX + 40, w.maxX - 40]; a.trust = Math.max(a.trust, .35); a.seen = true; return a }); w.get('fiddler').p.hold = 'violin'; w.get('widow').p.hold = 'umbrella'
     w.put('kite', cx + 60, 300, { r: 44, grav: .12, drag: 1.2 }); w.put('loaf', cx - 200, 500, { r: 26, s: 1.1 }); w.put('tophat', cx + 260, 420, { r: 30 })
     w.on.fell = a => { a.x = clamp(a.x - 260, w.minX + 30, w.maxX); a.y = s.ground(a.x) ?? GROUND; a.palm = null; a.act('shiver', 3) }; w.on.grab = b => { if (b.id) d.stats.lifted++ }; w.on.aboard = a => a.like(.06)
-    yield * d.irisIn(600, 500); d.whisper(at ? null : 'No script tonight. Keys 1 to 6 are your figures, R makes rain, N turns to the next place.'); let night = 0, rain = 0, t0 = d.time, still = 0, show = '', since = 0
+    yield * d.irisIn(600, 500); d.whisper(at ? null : eight ? OUT : 'No script tonight. Keys 1 to 6 are your figures, R makes rain, N turns to the next place.'); if (eight && !at) d.bg((function * () { yield 4.5; d.whisper(KEYS) })()); let night = 0, rain = 0, t0 = d.time, still = 0, show = '', since = 0
     while (!d.go) {
-      yield .2; if (d.time - t0 > 9) d.whisper(null)
+      yield .2; if (d.time - t0 > (eight && !at ? 14 : 9)) d.whisper(null)
       const dark = hand.scale > 2.2 && w.dark > .2; if (dark !== !!night && id !== 'roof') { night = dark ? 1 : 0; d.env('night', night, 1.4); d.env('lampsLit', night, 1.4); d.tone(night ? 'night' : tone, 1.4); sound.mood(night ? 'lullaby' : mood, 1); for (const a of P) if (!a.palm && a.state === 'ground') { if (night) { a.scripted = true; a.act('sleep', 1e6); a.emote('z', 4) } else { a.scripted = false; a.relax() } } }
       if (d.wet !== !!rain) { rain = d.wet ? 1 : 0; d.env('rain', rain, 2); sound.loop('rain', rain * .7); if (rain) sound.event('thunder') }
       // a figure that is held up long enough gets its applause
@@ -350,9 +314,8 @@ function * late(d) {
   }
 }
 
-export const REELS = { 1: reel1, 2: reel2, 3: reel3, 4: reel4, 5: reel5, 6: after }
-const NEED = { 1: 'square', 2: 'river', 3: 'rampart', 4: 'roof' }                   // built while the title card is up
+export const REELS = { 1: reel1, 2: reel2, 3: reel3, 4: reel4, 5: reel5, 6: reel6, 7: reel7, 8: reel8, 9: reel9, 10: reel10, [END]: ending }
 export function * film(d, from = 0) {
-  if (!from) { yield * intro(d); from = 1 } else if (from === 7) { d.to.house = 0; d.to.lamp = 1; d.to.curtain = 1; d.to.zoom = 1.3; d.sound.event('curtain'); d.sound.loop('projector', .8); d.prepare('square'); yield 2.2; yield * late(d) } else { d.to.house = 0; d.theatre.house = 0; d.to.curtain = 1; d.theatre.curtain = 1; d.to.zoom = 1.3; d.theatre.zoom = 1.3; d.to.lamp = 1; d.look.lamp = 1; d.sound.loop('projector', .8) }
-  for (let r = from; r <= 6; r++) { d.stopBg(); d.magnet = null; d.w.env.haze = 0; d.hand.setPose('open'); d.bg((function * () { yield .9; if (NEED[r]) d.prepare(NEED[r]) })()); d.checkpoint?.(r); yield * REELS[r](d) }
+  if (!from) { yield * intro(d); from = 1 } else if (from === LATE) { d.to.house = 0; d.to.lamp = 1; d.to.curtain = 1; d.to.zoom = 1.3; d.sound.event('curtain'); d.sound.loop('projector', .8); d.prepare('square'); yield 2.2; yield * late(d); return } else { d.to.house = 0; d.theatre.house = 0; d.to.curtain = 1; d.theatre.curtain = 1; d.to.zoom = 1.3; d.theatre.zoom = 1.3; d.to.lamp = 1; d.look.lamp = 1; d.sound.loop('projector', from > 5 ? .12 : .8) }
+  for (let r = from; r <= END; r++) { d.enter(r); if (NEED[r]) d.bg((function * () { yield .9; yield * d.preparing(NEED[r]) })()); d.checkpoint?.(r); yield * REELS[r](d) }
 }

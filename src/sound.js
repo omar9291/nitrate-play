@@ -154,6 +154,91 @@ function crack(R) { const s = .012 + R() * .02, f = 1300 + R() * 3600; return no
 function rip(R, s) { const x = mk(s), n = Math.round(s * 330); for (let i = 0; i < n; i++) { const u = (i + R()) / n; mix(x, crack(R), u * (s - .04), (.25 + R() * .75) * bell(u, .6)) } mix(x, env(sweep(wn(s, R), t => 1500 + 2600 * t / s, .8), t => bell(t / s, .65)), 0, .55); return tail(norm(x)) }
 function clack(x, t, R, g, p) { const v = () => .94 + R() * .12; modes(x, t, [[780 * v() * p, .5, .008], [1430 * v() * p, .6, .006], [2360 * v() * p, .45, .004], [3700 * v() * p, .25, .003]], g); mix(x, env(bq(wn(.018, R), 'bp', 2400 * p, .8), q => ad(q, .0006, .004)), t, g * .8) }
 
+// ---- the second half: scissors, wet paper, wood, film between two fingers
+function blip(x, t, s, f0, f1, g) { const i0 = Math.round(t * SR), n = Math.min(x.length - i0, Math.round(s * SR)); let p = 0; for (let i = 0; i < n; i++) { const u = i / n; p += f0 * (f1 / f0) ** u / SR; x[i0 + i] += Math.sin(TAU * p) * bell(u, .25) * g } }   // a small wet bubble
+// dry things that stick and slip: pulses at a wandering rate through the body they sit in
+function rub(R, s, rate, e, body) { const y = mk(s), x = mk(s), d = drift(R, 5); let t = .004; while (t < s - .03) { y[Math.round(t * SR)] = (.4 + .6 * R()) * e(t); t += 1 / Math.max(6, rate(t) * (1 + .22 * d())) } for (const [f, q, a] of body) mix(x, bq(y.slice(), 'bp', f, q), 0, a); return norm(x) }
+Object.assign(FX, {
+  // two blades pass each other and the paper gives way in small fibres, then the blades meet
+  snip: R => {
+    const s = .1 + R() * .05, x = mk(.34), n = 9 + (R() * 7 | 0)
+    mix(x, env(sweep(wn(s, R), t => 2300 + 3400 * (t / s) ** 1.6, 1.6), t => bell(t / s, .75) * .8), 0, .9)
+    for (let i = 0; i < n; i++) { const u = ((i + R() * .8) / n) ** .8; mix(x, crack(R), u * s, .16 + .5 * u * R()) }
+    const p = .9 + R() * .25; modes(x, s, [[1890 * p, .5, .007], [2930 * p, .55, .012], [4370 * p, .4, .016], [6120 * p, .25, .013], [560 * p, .7, .01], [1180 * p, .5, .008]], .8); mix(x, env(bq(wn(.012, R), 'hp', 2400), t => ad(t, .0004, .002)), s, .5); return tail(norm(x))
+  },
+  // a cut piece sails down: left, right, left, and lies flat
+  paperfall: R => { const x = mk(1.7); let t = 0; for (let i = 0; i < 4; i++) { const s = .36 - i * .035, f = 1250 - i * 170; mix(x, env(sweep(wn(s, R), u => f * (.75 + .6 * bell(u / s, .5)), .9), u => bell(u / s, .45) ** 1.4), t, .26 + .07 * i); mix(x, paper(R, .08, 2100), t + s * .8, .1); t += s * .84 } mix(x, paper(R, .15, 1700), t, .75); mix(x, env(bq(wn(.09, R), 'lp', 700), u => ad(u, .0015, .018)), t, 1.3); modes(x, t, [[176, .5, .03], [268, .4, .022]], .5); return tail(norm(x), .2) },
+  // the light presses the shadow into the paper: a soft heavy plate, then the thin hiss of light
+  stamp: R => { const x = mk(.62); mix(x, env(bq(wn(.02, R), 'bp', 2300, 1), t => ad(t, .0004, .003)), 0, .8); modes(x, .002, [[138, .9, .05], [219, .8, .042], [337, .6, .03], [512, .35, .018], [905, .2, .009]], .85); mix(x, env(bq(wn(.14, R), 'lp', 1300), t => ad(t, .002, .022)), .002, 1.3); mix(x, paper(R, .1, 1500), .004, .35); mix(x, env(bq(wn(.5, R), 'hp', 4800), t => bell(t / .5, .12) ** 1.6), .03, .07); return tail(norm(x), .1) },
+  // a rim of light opens: the overtones come in one after the other
+  calm: R => { const s = .95, x = mk(s), f = 587.33; for (const [k, a, t0] of [[1, 1, 0], [2, .5, .07], [3.005, .32, .15], [4.02, .2, .22], [5.04, .14, .29]]) for (const b of [-.8, .8]) { const w = TAU * (f * k + b * k ** .5) / SR, i0 = Math.round(t0 * SR), ph = R() * TAU; for (let i = i0; i < x.length; i++) { const u = (i - i0) / (x.length - i0); x[i] += Math.sin(w * i + ph) * a * .5 * Math.sin(Math.PI * Math.min(1, u * 1.9) / 2) ** 2 * Math.cos(Math.PI * u / 2) ** 2 } } mix(x, env(bq(wn(s, R), 'hp', 5000), t => bell(t / s, .4) ** 2), 0, .05); return norm(x) },
+  // wet paper, full of paste, slapped on
+  patch: R => { const x = mk(.6); mix(x, env(bq(wn(.2, R), 'lp', 2700), t => ad(t, .0008, .02)), 0, 1.1); mix(x, env(bq(wn(.3, R), 'bp', 460, .8), t => ad(t, .001, .045)), 0, 1.6); modes(x, 0, [[104, .6, .05], [158, .7, .045], [247, .5, .03]], .7); mix(x, env(sweep(wn(.34, R), t => 380 + 1700 * Math.exp(-t * 13), 4), t => ad(t - .012, .012, .07)), 0, 1.5); for (let i = 0; i < 17; i++) { const f = 480 + R() * 900; blip(x, .03 + R() ** 1.5 * .3, .012 + R() * .016, f, f * (1.4 + R()), .1 + .16 * R()) } return tail(norm(sat(norm(x), 1.7)), .1) },
+  drawer: R => {
+    const x = mk(1.6); mix(x, rub(R, 1.05, t => 34 + 74 * bell(t / 1.05, .6), t => bell(t / 1.05, .55), [[205, 5, 1], [342, 6, .9], [588, 7, .7], [960, 6, .4], [1900, 4, .2]]), 0, .75); mix(x, env(bq(wn(1.05, R), 'bp', 520, .6), t => bell(t / 1.05, .6)), 0, .55)
+    for (let i = 0; i < 15; i++) { const t = .12 + R() * .85, f = 900 + R() * 2300; modes(x, t, [[f, .5, .008], [f * 1.63, .3, .005]], .1 + .16 * R()) } mix(x, paper(R, .3, 2100), .6, .16)   // what lies in it slides along
+    modes(x, 1.04, [[93, .25, .05], [148, .55, .05], [231, .9, .042], [377, .75, .028], [640, .45, .015]], .8); mix(x, env(bq(wn(.06, R), 'lp', 1500), t => ad(t, .001, .009)), 1.04, 1); for (const t of [1.055, 1.13, 1.18]) modes(x, t, [[1470, .3, .03], [2230, .22, .024], [3610, .12, .014]], .4 * (1.6 - t)); return tail(norm(x), .2)
+  },
+  label: R => { const x = mk(.3); mix(x, paper(R, .07, 3000), 0, .6); for (const [t, g] of [[.045, 1], [.12, .4]]) { modes(x, t, [[830, .7, .007], [1370, .6, .005], [2480, .3, .003]], g); mix(x, env(bq(wn(.014, R), 'bp', 2100, .8), u => ad(u, .0004, .003)), t, .6 * g) } return tail(norm(x)) },
+  peg: R => { const x = mk(.34), p = .93 + R() * .14; for (const [t, g] of [[0, .8], [.052, 1]]) { modes(x, t, [[1130 * p, .9, .011], [1790 * p, .7, .008], [2980 * p, .35, .005], [470 * p, .5, .01]], g); mix(x, env(wn(.006, R), u => ad(u, .0003, .001)), t, .4 * g) } modes(x, .004, [[2340 * p, .16, .05], [3130 * p, .13, .042], [4650 * p, .08, .028]], .8); return tail(norm(x)) },
+  // a strip of film: it crackles a little, the perforation takes hold twice, the window closes
+  piece: R => { const x = mk(.5); for (let i = 0; i < 11; i++) mix(x, crack(R), .01 + R() * .13, .1 + .22 * R()); mix(x, env(bq(wn(.15, R), 'bp', 3100, .9), t => bell(t / .15, .5)), 0, .22); clack(x, .16, R, .55, 1.25); clack(x, .222, R, .7, 1.15); modes(x, .3, [[262, .5, .03], [430, .7, .022], [905, .5, .013], [1620, .35, .008]], .9); mix(x, env(bq(wn(.03, R), 'lp', 2400), t => ad(t, .0006, .005)), .3, .7); return tail(norm(x), .06) },
+  // the film stutters in the window and does not get through
+  gate: R => { const x = mk(1.25); let t = .01; for (let i = 0; i < 17; i++) { const g = 1 - i / 21; clack(x, t, R, .5 * g * (.75 + .5 * R()), 1.05 + R() * .1); mix(x, env(bq(wn(.02, R), 'hp', 2700), u => ad(u, .003, .005)), t + .012, .28 * g); if (i % 4 === 1) modes(x, t, [[318, .5, .016], [502, .4, .012]], .7 * g); t += 1 / 18 + (R() - .5) * .016 } modes(x, t + .03, [[205, .5, .03], [330, .6, .024], [610, .4, .014]], .28); return tail(norm(x), .12) },
+  // the latch, a tall door on old hinges, it falls to, then the drape on its rings
+  doorhall: function* (R) {
+    const x = mk(3.7); modes(x, 0, [[640, .5, .016], [1180, .6, .014], [2050, .4, .01], [3300, .2, .006], [228, .5, .03]], .5); mix(x, env(bq(wn(.03, R), 'bp', 1500, .7), t => ad(t, .0006, .004)), 0, .4)
+    mix(x, rub(R, 1.15, t => 21 + 26 * bell(t / 1.15, .7), t => bell(t / 1.15, .6), [[172, 7, .8], [305, 8, 1], [498, 8, .6], [870, 7, .3]]), .16, .3); yield
+    mix(x, env(bq(wn(1.7, R), 'bp', 210, .5), t => bell(t / 1.7, .68)), .1, .8); yield   // the air it moves
+    modes(x, 1.46, [[66, .3, .18], [94, .55, .15], [134, .8, .13], [197, 1, .1], [283, .85, .075], [418, .6, .05], [655, .35, .03]], 1); mix(x, env(bq(wn(.3, R), 'lp', 1500), t => ad(t, .002, .036)), 1.46, 1.5); modes(x, 1.53, [[590, .3, .02], [1090, .3, .016]], .4); yield
+    const s = 1.75; mix(x, env(sweep(wn(s, R), t => 430 + 520 * bell(t / s, .4), .7), t => bell(t / s, .3) * (1 + .35 * Math.sin(t * 15) * Math.sin(t * 4.1))), 1.85, .95); for (let i = 0; i < 15; i++) { const t = 1.93 + i * .066 + R() * .03, f = 1500 + R() * 1300; modes(x, t, [[f, .6, .017], [f * 1.52, .4, .011]], .07 * bell((i + 1) / 16, .4)) }
+    return tail(norm(bq(x, 'hp', 70)), .5)
+  },
+  // the catch, eight ribs, the cloth jumps tight
+  umbrella: R => { const x = mk(.72); modes(x, 0, [[1320, .5, .01], [2170, .4, .007]], .5); mix(x, env(sweep(wn(.24, R), t => 480 + 1500 * (t / .24) ** 2, .8), t => bell(t / .24, .85)), .02, .55); for (let i = 0; i < 8; i++) modes(x, .2 + i * .005 + R() * .012, [[2300 + R() * 1700, .3, .007], [980 + R() * 500, .3, .006]], .3); mix(x, env(bq(wn(.2, R), 'lp', 1100), t => ad(t, .002, .028)), .235, 1.7); modes(x, .235, [[148, .4, .045], [231, .7, .04], [352, .7, .028], [560, .35, .016]], .8); mix(x, env(bq(wn(.36, R), 'bp', 820, .7), t => bell(t / .36, .15) * (1 + .6 * Math.sin(t * 95))), .27, .16); return tail(norm(x), .15) },
+  // a lid, close to your ear: it shuts, it sticks, it opens
+  eye: R => { const x = mk(.42), wet = (t, up, g) => { mix(x, env(bq(wn(.03, R), 'bp', 1500, 1.1), u => bell(u / .03, .3)), t, .28 * g); for (let i = 0; i < 6; i++) { const f = (up ? 780 : 1900) * (.75 + .6 * R()); blip(x, t + i * .011 + R() * .006, .009 + R() * .009, f, f * (up ? 2.4 : .45), g * (.7 - i * .09)); mix(x, crack(R), t + i * .01, .22 * g) } }; wet(.005, false, .75); mix(x, env(bq(wn(.14, R), 'bp', 700, 1.2), u => bell(u / .14, .5)), .05, .1); wet(.21, true, 1); return tail(norm(x), .08) },
+  // steel as high as a church gets up, slowly, and stands open
+  scissorsup: function* (R) {
+    const s = 5.2, x = mk(s), d = drift(R, 6), n = env(wn(s, R), t => t < 3.25 ? bell(t / 3.25, .8) ** 1.2 * (.3 + .7 * Math.abs(d())) : 0)
+    for (const [f, q, a] of [[196, 26, .8], [311, 34, 1], [523, 42, .9], [831, 48, .8], [1397, 52, .6], [2217, 54, .4], [3520, 48, .22]]) { yield; mix(x, norm(sweep(n.slice(), t => f * (.94 + .09 * clamp(t / 3.2) ** 1.5), q)), 0, a * .34) }
+    yield; const m = env(wn(1.5, R), t => bell(t / 1.5, .86) ** 1.6); mix(x, sweep(m, t => 1500 + 5200 * (t / 1.5) ** 2, 1.3), 1.72, .34)
+    yield; modes(x, 3.18, [[208, .5, 1], [331, .7, .95], [557, .8, .85], [558.6, .5, .8], [886, .7, .65], [1490, .5, .5], [2364, .35, .33], [3754, .2, .2]], .5); mix(x, env(bq(wn(.03, R), 'hp', 1500), t => ad(t, .0007, .005)), 3.18, .35); modes(x, 3.18, [[86, .6, .16], [131, .5, .12]], .5); return tail(norm(x), 1)
+  },
+  // a wooden capital lands, tips over, lies still
+  letterfall: R => { const x = mk(.52), f = 480 + R() * 210; let t = .002, d = .125 + R() * .03, g = 1; for (let i = 0; i < 4; i++) { modes(x, t, [[f * .41, .7, .03], [f, 1, .018], [f * 1.57, .6, .012], [f * 2.63, .35, .007], [f * 4.2, .15, .004]].map(([a, b, c]) => [a * (.96 + R() * .08), b, c]), g); mix(x, env(bq(wn(.02, R), 'bp', 1700, .7), u => ad(u, .0005, .004)), t, .5 * g); t += d; d *= .58; g *= .5 } mix(x, paper(R, .12, 1600), .01, .2); return tail(norm(x), .06) },
+  ageing: R => { const x = mk(.4); mix(x, env(bq(wn(.012, R), 'hp', 2600), t => t / .012), 0, .12); modes(x, .012, [[880, .9, .045], [1762, .34, .022], [2655, .3, .012], [4710, .12, .006]], .9); mix(x, env(bq(wn(.03, R), 'bp', 2500, 1), t => ad(t, .0004, .004)), .012, 1); mix(x, paper(R, .07, 3000), .02, .18); return tail(norm(x), .08) },
+  // mains hum in a tin letter box: it tries twice, then it stays on and calms down
+  sign: R => {
+    const s = 3, x = mk(s), y = mk(s), on = [[.02, .09], [.31, .47], [.72, 9]], d = drift(R, 11); let p = 0
+    for (let i = 0; i < y.length; i++) { const t = i / SR; p += 100 / SR; const q = p % 1; let e = 0; for (const [a, b] of on) if (t > a && t < b) e = Math.min(1, (t - a) / .004, (b - t) / .012) * (a > .6 ? .3 + .7 * Math.exp(-(t - a) / .38) : 1); y[i] = ((1 - q) ** 5 - .16 + (R() * 2 - 1) * .1 * (1 - q)) * e * (1 + .25 * d()) }
+    for (const [f, q, a] of [[300, 2, .55], [1150, 2.2, 1], [2450, 2.6, .8], [4100, 3, .35]]) mix(x, bq(y.slice(), 'bp', f, q), 0, a); norm(x); for (const [t] of on) modes(x, t, [[2900, .4, .006], [1720, .4, .008], [760, .3, .01]], .4); modes(x, .74, [[3140, .06, .5], [4720, .04, .35]], .6); return tail(norm(env(x, t => t < 1.5 ? 1 : Math.cos((t - 1.5) / 1.5 * Math.PI / 2) ** 2)), .3)
+  },
+  // a needle comes through the paper from behind
+  prick: R => { const x = mk(.16), p = .85 + R() * .35; mix(x, env(bq(wn(.02, R), 'bp', 1500 * p, 1), t => t / .02), 0, .16); modes(x, .02, [[640 * p, .8, .009], [1130 * p, .6, .006], [2390 * p, .3, .003]], .8); mix(x, env(bq(wn(.012, R), 'bp', 3300, .9), t => ad(t, .0003, .0018)), .02, 1); mix(x, paper(R, .06, 2600), .024, .16); return tail(norm(x), .05) },
+  // a cloth on the glass: there, and back
+  wipe: R => { const x = mk(.95); for (const [t0, s, a, b] of [[0, .4, 870, 1290], [.46, .36, 1240, 900]]) { const y = mk(s), d = drift(R, 26), e = drift(R, 60); let p = 0; for (let i = 0; i < y.length; i++) { const u = i / y.length; p += (a + (b - a) * u + 60 * d()) / SR; y[i] = (Math.sin(TAU * p) + .45 * Math.sin(2 * TAU * p) + .2 * Math.sin(3 * TAU * p)) * bell(u, .55) ** 1.6 * clamp(.3 + .9 * e()) } mix(x, y, t0, .3); mix(x, env(bq(wn(s, R), 'bp', 1900, .7), t => bell(t / s, .4)), t0, .75) } return tail(norm(x), .08) },
+  // the same steel laid down as carefully as one can
+  scissorsdown: R => { const x = mk(1.7); for (const [t, g] of [[0, 1], [.21, .6]]) { modes(x, t, [[121, .4, .05], [178, .8, .045], [266, .8, .035], [415, .5, .022]], .8 * g); modes(x, t + .002, [[331, .4, .2], [557, .5, .26], [559, .3, .24], [886, .4, .2], [1490, .28, .15], [2364, .18, .1]], .42 * g); mix(x, env(bq(wn(.05, R), 'lp', 1700), u => ad(u, .002, .009)), t, .6 * g) } mix(x, env(sweep(wn(.17, R), t => 1500 + 900 * t / .17, 5), t => bell(t / .17, .5)), .04, .22); return tail(norm(x), .4) },
+  // only for the band: the flat of the hand on the low strings, and a clock on the wall
+  heart: R => { const x = mk(.55); modes(x, .002, [[73.4, .4, .1], [110.2, .55, .09], [147.5, .8, .08], [221, 1, .065], [296, .8, .05], [368, .55, .042], [445, .42, .032], [595, .25, .022]], .8); mix(x, env(bq(wn(.12, R), 'lp', 700), t => ad(t, .004, .02)), 0, 1.1); return tail(norm(sat(norm(x), 1.4)), .1) },
+  clock: R => { const x = mk(.12); modes(x, 0, [[1240, .6, .007], [2130, .8, .006], [3480, .5, .004], [410, .5, .012]]); mix(x, env(bq(wn(.008, R), 'hp', 1800), t => ad(t, .0003, .0012)), 0, .35); return tail(norm(x)) },
+})
+// a string plucked with the finger: no hammer, dull, soon gone
+const PLUCKED = [36, 43, 50, 57, 64]
+function pluckNote(midi, seed) {
+  const R = rnd(seed), f0 = hz(midi), k = (midi - 36) / 28, n = Math.round(lerp(1.5, .95, k) * SR), L = new Float32Array(n), Q = new Float32Array(n), T = lerp(.52, .3, k)
+  for (let p = 1; p <= 30; p++) {
+    const f = p * f0 * Math.sqrt(1 + 9e-5 * p * p); if (f > 5200) break
+    const a = Math.abs(Math.sin(Math.PI * p * .19)) / p ** .95 * Math.exp(-f / 1500) * board(f) * (.85 + .3 * R()), tau = T / (1 + (f / 620) ** 1.1), w = TAU * f / SR, r = Math.exp(-1 / (tau * SR)), c = 2 * r * Math.cos(w), r2 = r * r, l = .75 + .25 * R(), q = .75 + .25 * R()
+    let y1 = 0, y = a * r * Math.sin(w); for (let i = 1; i < n; i++) { L[i] += y * l; Q[i] += y * q; const z = c * y - r2 * y1; y1 = y; y = z }
+  }
+  let e = 0; const m = Math.round(.22 * SR); for (let i = 0; i < m; i++) e += L[i] * L[i] + Q[i] * Q[i]; const g = .15 / Math.sqrt(e / (2 * m)), kn = mk(.05)
+  mix(kn, env(bq(wn(.05, R), 'lp', 900), t => ad(t, .002, .009)), 0, .2); mix(kn, env(bq(wn(.02, R), 'bp', 2300, 1), t => ad(t, .0004, .002)), 0, .09)
+  for (let i = 0; i < n; i++) { const dn = i > n * .7 ? .5 + .5 * Math.cos((i / n - .7) / .3 * Math.PI) : 1, up = Math.min(1, i / 40), h = i < kn.length ? kn[i] : 0; L[i] = (L[i] * g * up + h) * dn; Q[i] = (Q[i] * g * up + h * .9) * dn }
+  return [L, Q]
+}
+
 // ---- loops: written into a ring, so there is no seam
 const ring = (out, x, t, g) => { let o = Math.round(t * SR) % out.length; for (let i = 0; i < x.length; i++) { out[o] += x[i] * g; if (++o === out.length) o = 0 } }
 const ringNoise = (s, R, a) => { const x = wn(s, R); for (const f of a) bq(x, f[0], f[1], f[2] || .7, f[3] || 0, true); return x }
@@ -169,21 +254,39 @@ const LOOPS = {
   fire: R => { const s = 7, x = norm(ringNoise(s, R, [['bp', 260, .5], ['lp', 1200]]), .1), d = drift(R, 5); for (let i = 0; i < x.length; i++) x[i] *= 1 + .6 * d() * Math.min(1, Math.min(i, x.length - i) / 4000); for (let i = 0; i < 120; i++) ring(x, crack(R), R() * s, .04 + .4 * R() ** 4); for (let k = 0; k < 40; k++) { const t = R() * s, y = mk(.09), f = 500 + R() * 900; modes(y, 0, [[f, .7, .006], [f * 1.9, .5, .004], [f * 3.3, .4, .002]]); mix(y, env(wn(.03, R), q => ad(q, .0003, .003)), 0, .7); ring(x, y, t, .35 + .65 * R()); const m = R() * 6 | 0; let u = t; for (let j = 0; j < m; j++) { u += .012 + R() * .07; ring(x, crack(R), u, .15 + .5 * R()) } } return norm(x) },
   river: function* (R) {const s=7,x=norm(ringNoise(s,R,[['bp',900,.4],['pk',420,1,5]]),.55);yield;for(let i=0;i<900;i++){if(i%150===149)yield;const f=380+R()**1.6*1900,y=mk(.07);modes(y,0,[[f,.5,.005+R()*.009]]);env(y,t=>1-Math.exp(-t/.0015));ring(x,y,R()*s,.05+.3*R()**2)}yield;return norm(bq(x,'hp',200,.7,0,true))},
   crowd: function* (R) { const s = 8, x = mk(s); for (let i = 0; i < 13; i++) { yield; const man = R() < .55, p = man ? 98 + R() * 45 : 185 + R() * 60, z = man ? .95 : 1.14; let t = R() * .8, g = .3 + R() * .7; while (t < s - .1) { if (R() < .13) { t += .4 + R() * 1.3; g = .3 + R() * .7; continue } const d = .09 + R() * .15, y = mk(d), q = p * (.9 + R() * .3); throat(y, 0, d, { f0: u => q * (1.04 - .1 * u), form: vow('aoeu'[R() * 4 | 0], z), amp: u => bell(u, .3), breath: .16, R, jit: .03 }); ring(x, y, t, g); t += d * (.75 + R() * .5) } } return norm(bq(bq(x, 'lp', 1900, .6, 0, true), 'hp', 180, .7, 0, true)) },
+  // behind a drape: people who are warm, two glasses, somebody laughs
+  foyer: function* (R) {
+    const s = 9, x = mk(s), voice = (t, d, f, v, z, g, br) => { const y = mk(d); throat(y, 0, d, { f0: u => f * (1.05 - .12 * u), form: vow(v, z), amp: u => bell(u, .3), breath: br, R, jit: .03 }); ring(x, y, t, g) }
+    for (let i = 0; i < 11; i++) { yield; const man = R() < .5, p = man ? 100 + R() * 40 : 190 + R() * 55, z = man ? .95 : 1.13; let t = R() * 2, g = .3 + R() * .7; while (t < s - .1) { if (R() < .17) { t += .5 + R() * 1.6; g = .3 + R() * .7; continue } const d = .1 + R() * .16; voice(t, d, p * (.88 + R() * .34), 'aoeu'[R() * 4 | 0], z, g, .14); t += d * (.75 + R() * .55) } }
+    yield; for (const [t0, p, z] of [[2.1, 238, 1.13], [6.4, 142, .95]]) for (let k = 0; k < 5; k++) voice(t0 + k * .17, .11, p * (1.25 - k * .04), 'a', z, .8 * (1 - k * .13), .4)
+    // walls and cloth between them and us
+    yield; const y = x.slice(); for (const [t, g] of [[.031, .6], [.053, .5], [.083, .42], [.131, .3], [.197, .2]]) { const o = Math.round(t * SR), n = x.length; for (let i = 0; i < n; i++) x[(i + o) % n] += y[i] * g } bq(bq(x, 'lp', 820, .7, 0, true), 'lp', 1500, .6, 0, true); norm(x)
+    yield; const air = norm(ringNoise(s, R, [['bp', 240, .6], ['lp', 700]])); for (let i = 0; i < x.length; i++) x[i] += air[i] * .13; for (const [t, f] of [[1.3, 2093], [4.7, 2480], [4.78, 1865], [7.9, 2217]]) { const z = mk(.5); modes(z, 0, [[f, .5, .07], [f * 2.32, .3, .045], [f * 3.9, .1, .02]]); ring(x, tail(z), t, .055) }
+    return norm(bq(x, 'hp', 130, .7, 0, true))
+  },
+  // the film runs through a small window right in front of you: pull, stand, pull. One splice in fifteen pictures
+  gate: R => {
+    const s = 5, N = 90, x = mk(s), skin = norm(ringNoise(s, R, [['bp', 3200, .8]])), wood = norm(ringNoise(s, R, [['bp', 480, 1.2]])); for (let i = 0; i < x.length; i++) { const p = i / x.length * N % 1; x[i] = skin[i] * (.025 + .2 * bell(p / .38, .3)) + wood[i] * (.07 + .1 * bell(p / .5, .4)) }
+    for (let i = 0; i < N; i++) { const y = mk(.05), g = .75 + R() * .5; clack(y, 0, R, .32 * g, 1.05); ring(x, y, i / 18 + R() * .003, 1); const z = mk(.03); modes(z, 0, [[1950, .4, .004], [3120, .3, .003]]); ring(x, z, (i + .4) / 18 + R() * .003, .3 * g); if (i % 15 === 7) { const w = mk(.07); modes(w, 0, [[330, .7, .014], [540, .6, .01], [1100, .3, .006]]); ring(x, w, i / 18 + .008, .75) } }
+    return norm(bq(bq(x, 'lp', 6500, .6, 0, true), 'hp', 190, .7, 0, true))
+  },
 }
-const EV = { notice: .3, grab: .34, drop: .32, land: .5, thunder: .7, cannon: .95, bell: .42, whistle: .28, bark: .42, howl: .27, flap: .4, hop: .36, gasp: .42, laugh: .46, applause: .55, boo: .4, cough: .4, jam: .7, tear: .85, sizzle: .34, cool: .32, start: .4, stop: .4, splash: .5, step: .13, pop: .4, curtain: .36, gong: .5, kite: .3, save: .5, moon: .22, card: .3, creak: .4, goodbye: .8, snap: .5, bd: .6, snare: .3, cym: .3, wood: .3, tri: .16 }
+const EV = { notice: .3, grab: .34, drop: .32, land: .5, thunder: .7, cannon: .95, bell: .42, whistle: .28, bark: .42, howl: .27, flap: .4, hop: .36, gasp: .42, laugh: .46, applause: .55, boo: .4, cough: .4, jam: .7, tear: .85, sizzle: .34, cool: .32, start: .4, stop: .4, splash: .5, step: .13, pop: .4, curtain: .36, gong: .5, kite: .3, save: .5, moon: .22, card: .3, creak: .4, goodbye: .8, snap: .5, bd: .6, snare: .3, cym: .3, wood: .3, tri: .16,
+  snip: .3, paperfall: .36, stamp: .42, calm: .1, patch: .5, drawer: .46, label: .25, peg: .3, piece: .3, gate: .3, doorhall: .66, umbrella: .42, eye: .17, scissorsup: .4, letterfall: .32, ageing: .24, sign: .32, prick: .2, wipe: .15, scissorsdown: .3 }
 // when one of these sounds in a loud mood the pianist steps back: [how far, how long]
-const DUCK = { goodbye: [.25, 2], tear: [.3, .7], save: [.42, .8], creak: [.45, .9], gasp: [.5, .8], drop: [.55, .5], kite: [.5, .8], howl: [.5, 1.7], laugh: [.6, 1.3], boo: [.6, 1.4], cough: [.5, .5], bark: [.6, .5], sizzle: [.6, .7], cool: [.55, .4], whistle: [.6, .7], notice: [.5, .3], bell: [.6, 1], flap: [.55, .6], moon: [.5, 1.6], start: [.5, 1.5], stop: [.5, 1.5], applause: [.75, 2], jam: [.3, 1], gong: [.6, 1.5] }
-const WET = { thunder: .5, cannon: .5, bell: .6, howl: .6, applause: .35, gong: .4, whistle: .35, laugh: .35, gasp: .3, boo: .35, moon: .6, tri: .4, bark: .18 }
-const LV = { projector: .085, rain: .2, wind: .3, fire: .24, river: .16, crowd: .12 }
+const DUCK = { goodbye: [.25, 2], tear: [.3, .7], save: [.42, .8], creak: [.45, .9], gasp: [.5, .8], drop: [.55, .5], kite: [.5, .8], howl: [.5, 1.7], laugh: [.6, 1.3], boo: [.6, 1.4], cough: [.5, .5], bark: [.6, .5], sizzle: [.6, .7], cool: [.55, .4], whistle: [.6, .7], notice: [.5, .3], bell: [.6, 1], flap: [.55, .6], moon: [.5, 1.6], start: [.5, 1.5], stop: [.5, 1.5], applause: [.75, 2], jam: [.3, 1], gong: [.6, 1.5],
+  snip: [.75, .3], patch: [.45, .8], drawer: [.6, 1.2], gate: [.55, 1.2], doorhall: [.5, 2.6], umbrella: [.6, .5], eye: [.3, .9], scissorsup: [.35, 3.4], sign: [.65, 1.2], paperfall: [.7, 1] }
+const WET = { thunder: .5, cannon: .5, bell: .6, howl: .6, applause: .35, gong: .4, whistle: .35, laugh: .35, gasp: .3, boo: .35, moon: .6, tri: .4, bark: .18, snip: .1, paperfall: .25, stamp: .3, calm: 0, doorhall: .55, scissorsup: .5, sign: .35, letterfall: .22, eye: .06, label: .08, peg: .12, scissorsdown: .4 }
+const LV = { projector: .085, rain: .2, wind: .3, fire: .24, river: .16, crowd: .12, foyer: .13, gate: .17 }
 
 // the samples are shared by all instances
-const BANK = { piano: {}, fx: {}, loop: {} }
+const BANK = { piano: {}, fx: {}, loop: {}, back: {}, pluck: {} }
 const toBuf = chans => { const b = new AudioBuffer({ numberOfChannels: chans.length, length: chans[0].length, sampleRate: SR }); chans.forEach((c, i) => b.copyToChannel(c, i)); return b }
 const pause = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r() }; c.port2.postMessage(0) })
 const breathe = () => typeof requestAnimationFrame === 'function' && !document.hidden ? new Promise(r => { let d = 0; const f = () => { if (!d) { d = 1; r() } }; requestAnimationFrame(f); setTimeout(f, 24) }) : pause()
 let pianoJob = null, restJob = null
 const buildPiano = () => pianoJob ||= (async () => { let t0 = performance.now(); for (const lo of [0, 1]) for (const p of PITCH) { BANK.piano[p + (lo ? 'f' : 'p')] = toBuf(pianoNote(p, lo, p * 7 + lo)); if (performance.now() - t0 > 14) { await breathe(); t0 = performance.now() } } })()
-const VARIANTS = { step: 4, land: 3, grab: 3, flap: 2, notice: 2, card: 2, hop: 2, crack: 1, tear: 2, sizzle: 3, drop: 2, snare: 3, laugh: 2, gasp: 2, splash: 2, thunder: 2, snap: 2, creak: 2, bark: 2 }
+const VARIANTS = { step: 4, land: 3, grab: 3, flap: 2, notice: 2, card: 2, hop: 2, crack: 1, tear: 2, sizzle: 3, drop: 2, snare: 3, laugh: 2, gasp: 2, splash: 2, thunder: 2, snap: 2, creak: 2, bark: 2, snip: 6, stamp: 2, label: 3, peg: 3, piece: 3, letterfall: 4, ageing: 2, paperfall: 2, prick: 4 }
 const isGen = x => typeof x?.next === 'function', all = x => { if (!isGen(x)) return x; let r; do r = x.next(); while (!r.done); return r.value }
 const slowly = async x => { if (!isGen(x)) return x; for (;;) { const r = x.next(); if (r.done) return r.value; await breathe() } }   // long recipes are cooked in small spoons
 const seedOf = (name, i) => rnd(name.length * 131 + name.charCodeAt(0) * 17 + i * 977 + 5)
@@ -192,7 +295,16 @@ const makeFx = async name => { if (BANK.fx[name]) return; const a = []; for (let
 const loopSeed = name => rnd(name.length * 77 + 3), wrapLoop = (name, x) => { const n = x.length, h = n * .41 | 0, y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = x[(i + h) % n]; return toBuf([x, name === 'projector' ? x : y]) }
 const getLoop = name => BANK.loop[name] ||= wrapLoop(name, all(LOOPS[name](loopSeed(name))))
 const makeLoop = async name => { if (BANK.loop[name]) return; const x = await slowly(LOOPS[name](loopSeed(name))); await breathe(); BANK.loop[name] ||= wrapLoop(name, x) }
-const buildRest = () => restJob ||= (async () => { await makeLoop('projector'); for (const n of ['bd', 'snare', 'gong', 'curtain', 'start']) await makeFx(n); for (const n of Object.keys(LOOPS)) await makeLoop(n); for (const n of Object.keys(FX)) await makeFx(n) })()
+const buildRest = () => restJob ||= (async () => { await makeLoop('projector'); for (const n of ['bd', 'snare', 'gong', 'curtain', 'start']) await makeFx(n); for (const n of Object.keys(LOOPS)) await makeLoop(n); for (const n of Object.keys(FX)) await makeFx(n); for (const p of PLUCKED) { getPluck(p); await breathe() } })()
+const getPluck = p => BANK.pluck[p] ||= toBuf(pluckNote(p, p * 11 + 3))
+const getBack = p => BANK.back[p] ||= (() => { const a = BANK.piano[p + 'p']; return toBuf([0, 1].map(i => a.getChannelData(i).slice().reverse())) })()   // the same strings, the film runs the other way
+// a very large empty room: dark, soft, three and a half seconds
+const FAR = {}
+function farIR(c, sr) {
+  const id = c + ':' + sr; if (FAR[id]) return FAR[id]; const s = 3.5, n = Math.round(s * sr), R = rnd(311 + c), d = new Float32Array(n), lp = f => 1 - Math.exp(-TAU * f / sr), ka = lp(1270), kb = lp(260); let a = 0, b = 0, e = 1, g = 1; const ke = Math.exp(-1 / (.62 * sr)), kg = Math.exp(-1 / (.26 * sr))
+  for (let i = 0; i < n; i++) { const w = R() * 2 - 1; a += (w - a) * ka; b += (w - b) * kb; e *= ke; g *= kg; d[i] = ((a - b) * .8 * g + b * 1.7 * e) * Math.min(1, i / (.045 * sr)) * Math.min(1, (n - i) / (.6 * sr)) }
+  return FAR[id] = d
+}
 function hallIR(ctx) {
   const sr = ctx.sampleRate, s = 1.75, n = Math.round(s * sr), b = ctx.createBuffer(2, n, sr)
   for (let c = 0; c < 2; c++) {
@@ -227,6 +339,17 @@ const WALTZ = {
     B: ['3 5 7|5M', '4:2 2|0M/4', '1 3 5|2n', '4:2 3|7D', '2 4# 6|4D', '7:2 5|9m', '5 3# 1|2D', '4:2 3|7D'],
   },
 }
+// The second half. TILLY is her calling card gone on to the end of the thought: the first four bars are the card itself, in the
+// metre of the waltz, so that her tune and the waltz of Kleinlicht (his tune) can sound at the same time. GROWN: other chords under it.
+const TILLY = ['4:2 7|0M', '5:2 4|0M/4', '2:2 4|9n', '7:3|0M/7', '5:2 7|9n', '8:2 7|2n', '6:2 5|7D', '4:3|7D', '4:2 7|0M', '7:2 6b|0D/4', '5:2 7|5M', '7:2 5b|5m', '4:2 7|0M/7', '8:2 6|7D', '7:3|0M', '7 r:2|0M']
+const GROWN = '9n 4n 5J 0M/4 2n 10M 7D 7D 9n 0D/4 5J 5m 0M/7 7D 9n 2n'.split(' ')
+const HIS = WALTZ.maj.A.map((x, i) => i === 11 ? '3 1 0|5m' : x)   // one note turned aside so that he does not step on hers
+// the dark: somebody asks low down, somebody answers. Degrees move with the harmony
+const DARK = {
+  ask: ['0 r 0:.5 2:.5 r', '0 r -3 r', '0:.5 0:.5 r 2 r', '0 r 1:.5 2:.5 r', '0:1.5 0:.5 4 r'],
+  say: ['r 4:.5 4:.5 r 2', 'r:1.5 3#:.5 4 r', 'r:2 2:.5 1:.5 0', 'r 4 r 7', 'r:2.5 7:.5 4 r'],
+  way: [[0, '0m'], [0, '0m'], [3, '5m'], [3, '5m'], [0, '0m'], [5, '8M'], [4, '7D']],
+}
 const LULL = ['4:2 2|0M', '4:2 2|0M/4', '5 4 2|5M', '1:3|7D', '3:2 1|2n', '3:2 1|7D/11', '4 3 1|7D', '2:3|0M', '4:2 2|0M', '7:2 4|0D/4', '5 6 7|5M', '4:3|5m', '2:2 4|0M/7', '3 1 -1#|7D', '0:3|0M', 'r:3|0M']
 const MARCH = ['0:1.5 0:.5 2 0|0m', '4:2 2:1.5 0:.5|0m/7', '3:1.5 3:.5 5 3|5m', '4:3 r|7D', '4:1.5 4:.5 7 4|0m', '5:2 4 2|8M', '3 1 -1# 1|7D', '0:2 r -3|0m', '2:1.5 2:.5 4 2|3M', '6:2 4:1.5 2:.5|3M/10', '5:1.5 5:.5 3 1|10D', '2:3 r|3M', '3 3 2 1|5m', '2 2 1 0|0m/7', '-1#:1.5 1:.5 3 1|7D', '0:2 r:2|0m']
 // one calling card for each person, len in beats, oct moves it, low = left hand notes
@@ -239,6 +362,7 @@ const CARD = {
   constable: { len: 4, mel: '0:.5 r:.5 0:.5 r:.5 -3:.5 -1#:.5 0:1', oct: -2, dbl: 12, st: .6, v: .72 },
   fiddler: { len: 4, mel: '0:.33 4:.34 7:.33 8:.33 7:.34 4:.33 5:.33 4:.34 2:.33 4:1', i: 'v', v: .5, fifth: 1 },
   lamplighter: { len: 7, mel: '4:1.5 2:1.5 0:1.5 -3:2.5', oct: 1, v: .38, slow: 1.2, bells: 1 },
+  amsel: { len: 6, mel: '6:1.5 5#:.5 5:1.5 4#:.5 4:2', v: .34, slow: 1.15, low: 1 },   // the widow's tune a third higher: begun in the same moment the two of them fit
   cat: { len: 3.6, mel: 's7:.22 s8:.22 s9:.22 s10:.22 s11:.66 r:.4 s6:.3 s7:1.2', v: .36, st: 1 },
 }
 // moods: key note of the bass (62 = D), metre, tempo, how loud, how the hands move
@@ -255,7 +379,18 @@ const MOODS = {
   elegy: { key: [62, 'min'], m: 3, bpm: 66, v: .34, vol: 1.35, form: 'elegy', lh: 'none', err: 0, rub: .12, pedal: 1 },
   finale: { key: [62, 'maj'], m: 3, bpm: 138, v: .74, vol: .65, form: 'waltz', lh: 'grand', plan: ['A', 'B', 'A', 'B'], err: .006, rub: .08, violin: 1, organ: .75, drums: 1, open: 1 },
   credits: { key: [62, 'maj'], m: 4, bpm: 184, v: .6, vol: .9, form: 'rag', lh: 'stride', err: .014, rub: .01, st: .7, plan: ['A', 'B', 'A'], drums: .5 },
+  // ---- the second half. bare: no bar of transition into it, room: how much of the big empty room, lead: what he plays calling cards on
+  white: { key: [65, 'maj'], m: 4, bpm: 56, v: .3, vol: 1, form: 'white', err: 0, rub: .06, pedal: 1, bare: 1, room: 1.3, still: 1 },
+  dark: { key: [67, 'min'], m: 4, bpm: 104, v: .56, vol: .8, form: 'dark', err: 0, rub: .03, bare: 1, lead: 'k' },
+  search: { key: [62, 'min'], m: 2, bpm: 104, v: .5, vol: 1, form: 'search', err: 0, rub: 0, push: 15, bare: 1, still: 1, stay: 1 },
+  table: { key: [62, 'min'], m: 3, bpm: 88, v: .42, vol: 1.1, form: 'table', err: .004, rub: 0 },
+  backwards: { key: [65, 'maj'], m: 3, bpm: 80, v: .3, vol: .9, form: 'backwards', err: 0, rub: .05, bare: 1, room: .45, still: 1, stay: 1 },
+  spring: { key: [65, 'maj'], m: 3, bpm: 122, v: .42, vol: 1.05, form: 'spring', err: 0, rub: .07 },
+  together: { key: [67, 'maj'], m: 3, bpm: 126, v: .52, vol: .8, form: 'together', err: 0, rub: .08, organ: .5 },
 }
+
+// tunes note by note: [degree, chord of its bar, first note of the bar]
+const TUNES = Object.fromEntries(Object.entries({ tilly: TILLY, lullaby: LULL, waltz: WALTZ.maj.A }).map(([id, T]) => [id, T.flatMap(x => { const [mel, ch] = x.split('|'); return mel.split(' ').map(w => w.split(':')[0]).filter(p => p[0] !== 'r').map((p, i) => [p, ch, !i]) })]))
 
 // ------------------------------------------------------------------ the man at the piano: writes the next bar
 class Pianist {
@@ -305,7 +440,7 @@ class Pianist {
     const M = this.M, R = this.R, out = [], k = this.key, V = chord(this.R() < .3 ? '11d' : '7D', k), v = M.v, beats = M.m, tgt = k.t + 12
     const low = inRange(V.bass, 34)
     if (['storm', 'nitrate'].includes(this.mood)) { out.push({ b: 0, m: low, d: 1.5, v: v * 1.05, i: 'p', r: 'lh' }, { b: 0, m: low + 12, d: 1.5, v, i: 'p', r: 'lh' }); this.voicing(V, 58).forEach(m => out.push({ b: 0, m, d: .8, v: v * .8, i: 'p', r: 'ch' })); out.off = 1; this.runTo(out, tgt + 12, tgt - 12, beats - 1, v, k, 6, true) }
-    else if (['elegy', 'night', 'lullaby'].includes(this.mood)) { [low, ...this.voicing(V, 58), tgt + 1 + (k.mode === 'maj' ? 1 : 1)].forEach((m, i) => out.push({ b: i * .32, m, d: beats - i * .32, v: v * .7, i: 'p', r: 'ch' })) }
+    else if (['elegy', 'night', 'lullaby', 'table', 'spring', 'together'].includes(this.mood)) { [low, ...this.voicing(V, 58), tgt + 1 + (k.mode === 'maj' ? 1 : 1)].forEach((m, i) => out.push({ b: i * .32, m, d: beats - i * .32, v: v * .7, i: 'p', r: 'ch' })) }
     else { out.push({ b: 0, m: low, d: beats * .8, v: v * .9, i: 'p', r: 'lh' }); this.voicing(V, 57).forEach((m, i) => out.push({ b: .02 * i, m, d: .7, v: v * .7, i: 'p', r: 'ch' })); out.off = 1; this.runTo(out, tgt, tgt - 12, beats - 1, v * .9, k, beats === 3 ? 4 : 3, false) }
     if (M.drums) out.push({ b: beats - .5, m: 60, d: 1, v: .3, i: 'snare', r: 'dr' }, { b: beats - .25, m: 60, d: 1, v: .4, i: 'snare', r: 'dr' })
     return { beats, notes: out, rit: .12, ch: V, turn: true }
@@ -314,7 +449,7 @@ class Pianist {
     const M = this.M, R = this.R, t = this.tens, out = [], n = this.bar++, v = M.v * (1 + .12 * t); let bar = { beats: M.m, notes: out, rit: 0, pos: (n % 8) / 8 }
     bar = this[M.form](M, out, n, v, bar) || bar
     // dread creeps in under everything
-    if (t > .32 && !['elegy', 'credits', 'storm'].includes(this.mood)) {
+    if (t > .32 && !['elegy', 'credits', 'storm', 'white', 'search', 'backwards', 'together'].includes(this.mood)) {
       const a = (t - .32) / .68, ch = bar.ch, lo = inRange(ch.bass, 36), d = a > .5 ? [lo, lo + 12] : [lo + 12, lo + 15], s = this.mood === 'lullaby' || this.mood === 'night' ? 1 / 4 : 1 / 3
       for (let b = 0, k = 0; b < bar.beats - .01; b += s, k++) out.push({ b, m: d[k % 2], d: s * 1.6, v: (.12 + .3 * a) * (.7 + .5 * b / bar.beats) * (M.v * 1.15 + .08), i: 'p', r: 'trem' })
       if (a > .35 && R() < a * .7) { const D = chord('11d', this.key), b = bar.beats - 1 - (R() < .5 ? 1 : 0); this.voicing(D, 64 + a * 8, 4).forEach((m, i) => out.push({ b: b + i * .02, m, d: .8, v: M.v * (.5 + .32 * a), i: 'p', r: 'ch' })) }
@@ -439,16 +574,83 @@ class Pianist {
     for (const b of [1, 3]) out.push({ b, m: 60, d: .2, v: .1, i: 'wood', r: 'dr' }); if (k % 8 === 7) out.push({ b: 3, m: 60, d: 1, v: .2, i: 'cym', r: 'dr' })
     bar.ch = ch; return bar
   }
+  // ---------- the second half
+  // white: there is hardly anything yet. One high note, much room, now and then nothing at all
+  white(M, out, n, v, bar) {
+    const R = this.R, k = n % 8, open = [0, 2, 4, 7, 9].map(x => mod(this.key.t + x, 12)); bar.ch = chord('0M', this.key); if (k === 3 || k === 7 || (n && !this.hush && R() < .25)) { this.hush = 1; return bar }
+    this.hush = 0; let m = walk(nearPc(84, open), this.pick([-3, -2, -1, 1, 1, 2]), open); if (m === this.last) m = walk(m, m > 84 ? -1 : 1, open); if (m > 89) m = walk(m, -2, open); this.last = m; const b = this.pick([.5, 1, 1.5])
+    out.push({ b, m, d: 5, v: v * (.85 + .3 * R()), i: 'p', r: 'mel' }); if (R() < .3) out.push({ b: b + this.pick([1, 1.5]), m: walk(m, this.pick([-2, -1]), open), d: 4, v: v * .6, i: 'p', r: 'mel' })
+    if (k === 5) out.push({ b: 0, m: this.key.t - 12, d: 6, v: v * .5, i: 'p', r: 'lh' }); return bar
+  }
+  // dark: he cannot see the keys, so he reaches into the piano and plucks. Low voices, small steps, and once in eight bars somebody stands on somebody's foot
+  dark(M, out, n, v, bar) {
+    const R = this.R, k = n % 8, K = (m, b, d, x) => out.push({ b, m: clamp(m, 33, 72), d, v: v * x, i: 'k', r: m > 53 ? 'mel' : 'lh' })
+    if (k === 7) { bar.ch = chord('7D', this.key); const x = this.key.t - 24; K(x, 0, .5, 1.1); K(x + 1, .06, .4, 1); if (R() < .6) { K(x + 18, 1.5, .2, .7); K(x + 19, 1.75, .3, .85) } return bar }   // the foot
+    if (n % 24 === 16 || n % 24 === 17) { const T = line({ t: this.key.t, mode: 'min' }, n % 24 === 16 ? '4:1.4 7:.6 5:1.4 4:.6' : '2:1.4 4:.6 7:1'); bar.ch = chord('0m', this.key); T.forEach(x => K(x.m - 36, x.b, .5, 1)); if (n % 24 === 17) K(this.key.t, 3, .3, .6); return bar }   // Tilly, on tiptoe
+    const [sh, c] = DARK.way[k], str = (k % 2 ? DARK.say : DARK.ask); let i = R() * str.length | 0; if (i === this.said?.[k % 2]) i = (i + 1) % str.length; (this.said ||= [])[k % 2] = i
+    bar.ch = chord(c, this.key); for (const x of line(this.key, str[i].replace(/(^| )(-?\d+)/g, (_, a, d) => a + (+d + (k % 2 ? 0 : sh))))) K(k % 2 && !bar.ch.pcs.includes(mod(x.m, 12)) && x.d >= 1 ? nearPc(x.m - 24, bar.ch.pcs) : x.m - (k % 2 ? 24 : 36), x.b + (x.b % 1 ? .06 : 0), Math.min(.6, x.d * .6), (k % 2 ? .72 : .95) * (x.b % 1 ? .8 : 1))
+    if (!(k % 2) && R() < .35) K(inRange(bar.ch.fifth, 36), 3.5, .3, .55); if (R() < .25) out.push({ b: this.pick([2, 3]), m: 60, d: .2, v: .07, i: 'wood', r: 'dr' }); return bar
+  }
+  // search: one bar is one beat of the heart, so that it follows the danger at once. Lub with the flat hand on the low strings, dub a little higher and softer
+  search(M, out, n, v, bar) {
+    const R = this.R, t = this.tens, a = clamp((t - .35) / .65), k = this.key.t, h = .34 + .5 * t, P = (b, m, d, x, r = 'lh') => out.push({ b, m, d, v: x, i: 'p', r }); bar.ch = chord('0m', this.key)
+    if (t > .6) this.fear = 1; else if (this.fear && t < .3) { this.fear = 0; this.climb = 0; this.at = 0; bar.beats = 3.4; P(1.1, k + 7, 1.8, .24, 'mel'); P(1.1, k - 2, 1.8, .2, 'ch'); P(1.75, k + 5, 1.6, .2, 'mel'); return bar }   // he looks the other way: the heart leaves out one beat
+    const dub = lerp(.5, .84, t); out.push({ b: 0, m: 60, d: .3, v: h, i: 'heart', r: 'dr' }, { b: dub, m: 63, d: .3, v: h * .62, i: 'heart', r: 'dr' }); P(0, k - 24, .2, h * .82); P(dub, k - 29, .16, h * .5); if (t > .55) P(0, k - 23, .16, h * .5)
+    if (a > 0) { this.climb = t > .5 ? Math.min((this.climb || 0) + .25, 5) : Math.max(0, (this.climb || 0) - 1); const top = k + 7 + Math.floor(this.climb); for (let b = 0, j = 0; b < 1.99; b += .25, j++) P(b, top + j % 2, .3, (.07 + .2 * a) * (.75 + .25 * Math.sin(b / 2 * Math.PI)), 'trem') }
+    else if (n % 4 === 2) { const s = [-3, 0, 1, 2, 1, 0, -2, 0, -3], i = this.at = ((this.at ?? -1) + 1) % s.length; P(.5, deg(this.key, s[i]) - 12, 2.6, .27, 'mel'); if (i % 3 === 2) P(.5, deg(this.key, s[i] - 2) - 12, 2.6, .17, 'ch') }   // the waltz, one note at a time, because he listens for steps
+    return bar
+  }
+  // table: the other side of the waltz. The tune lies in the left hand, the chords hang above it, and the clock on his wall takes no part
+  table(M, out, n, v, bar) {
+    if (!this.queue.length) { const up = [0, 2, 4].flatMap(s => ['4:2 7|0m', '5:2 4|5m', '2:2 4|8M', '7:3|0m'].map(x => [x, s, -24])), W = WALTZ.min.A.map(x => [x, 0, -12]); this.queue = this.pass++ % 2 ? [...W, 0] : [...W.slice(0, 8), ...up, 0, ...W.slice(8), 0]; this.at = 0 }
+    const k = this.at++, q = this.queue.shift(); for (let b = 0; b < 3; b++) out.push({ b, m: (n * 3 + b) % 2 ? 57 : 60, d: .2, v: .11, i: 'clock', r: 'dr' })
+    if (!q) { this.key = { t: M.key[0], mode: 'min' }; bar.ch = chord('0m', this.key); if (this.queue.length) out.push({ b: 0, m: this.key.t - 17, d: 2.4, v: v * .5, i: 'p', r: 'lh' }); return bar }   // only the clock
+    this.key = { t: M.key[0] + q[1], mode: 'min' }; const T = this.tune(q[0]), ch = T.ch, arc = .86 + .22 * Math.sin(Math.PI * (k % 8 + 1) / 9); bar.ch = ch; this.sing(out, T.notes, v * arc * 1.15, { ch, oct: q[2] }); for (const x of out) if (x.r === 'mel') x.r = 'lh'
+    const c = this.voicing(ch, 75); for (const b of [1, 2]) if (b === 1 || k % 4 !== 3) c.forEach((m, i) => out.push({ b: b + i * .02, m, d: .3, v: v * (b === 1 ? .46 : .36), i: 'p', r: 'mel' })); if (k % 2 === 0) out.push({ b: 0, m: inRange(ch.bass, 34), d: 1.6, v: v * .5, i: 'p', r: 'lh' }); return bar
+  }
+  // backwards: the lullaby from its last note to its first. Every tone swells and ends where the hammer fell
+  backwards(M, out, n, v, bar) {
+    const k = n % 16, T = this.tune(LULL[(30 - k) % 16]), ch = T.ch, arc = .86 + .22 * Math.sin(Math.PI * (k % 8 + 1) / 9), left = [], back = (x, d, g) => out.push({ b: 3 - x.b - d, m: x.m, d, v: g, i: 'b', r: x.r || 'mel' })
+    this.left(left, 'rock', ch, 3, v * arc * .85, k); for (const x of left) back(x, Math.min(1, 3 - x.b), x.v); for (const x of T.notes) back(x, Math.min(x.d, 3 - x.b), v * arc * 1.2); bar.ch = ch; bar.pos = (k % 8) / 8; bar.rit = k % 8 === 7 ? .16 : 0; return bar
+  }
+  // spring: her tune an octave lower, because she has grown, over chords that go somewhere. The second voice is the old hand: first only one long note in a bar, late and shaking,
+  // the second time his whole waltz
+  spring(M, out, n, v, bar) {
+    const R = this.R; if (!this.queue.length) { const s = this.pass++ % 3; this.sec = s === 1 ? 'B' : 'A'; this.whole = this.pass > 2; this.queue = s === 1 ? WALTZ.maj.B.map(x => [x]) : TILLY.map((x, i) => [x.split('|')[0] + '|' + (s === 2 && i > 13 ? '0M' : GROWN[i]), HIS[i]]); this.at = 0 }
+    const k = this.at++, [a, his] = this.queue.shift(), T = this.tune(a), ch = T.ch, arc = .82 + .28 * Math.sin(Math.PI * (k % 8 + 1) / 9), dyn = v * arc * (this.sec === 'B' ? 1.12 : this.whole ? 1.1 : 1); bar.ch = ch
+    this.left(out, 'arp', ch, 3, dyn * .74, k); this.sing(out, T.notes, dyn * 1.2, { ch, dress: this.whole ? .28 : .08, oct: this.sec === 'B' ? 0 : -12 }); if (this.sec === 'B') this.under(out, T.notes, ch, dyn)
+    if (this.whole && this.sec === 'A' && k > 7) T.notes.forEach(x => out.push({ b: x.b, m: x.m, d: x.d, v: dyn * .5, i: 'p', r: 'mel' }))
+    if (his) for (const x of this.tune(his).notes) { if (!this.whole && x.b) continue; const m = nearPc(x.m - 24, ch.pcs), late = this.whole ? .03 : .1 + R() * .08, d = this.whole ? x.d : 2.7; if (!this.whole && k < 12 && R() < .45) out.push({ b: x.b + late, m, d: .16, v: dyn * .5, i: 'p', r: 'old' }, { b: x.b + late + .2, m, d: d - .3, v: dyn * .9, i: 'p', r: 'old' }); else out.push({ b: x.b + late, m, d, v: dyn * .95, i: 'p', r: 'old' }) }
+    bar.pos = (k % 8) / 8; bar.rit = k % 8 === 7 ? .2 : k % 8 === 3 ? .07 : 0; return bar
+  }
+  // together: four hands at one piano, her tune in both of hers and his bass under it, and above it the violin with his waltz. Both tunes complete, at the same time
+  together(M, out, n, v, bar) {
+    if (!this.queue.length) { const p = this.pass++, B = p > 0 && p % 3 === 2; this.no = p; this.sec = B ? 'B' : 'A'; this.queue = B ? WALTZ.maj.B.map(x => [x, x]) : TILLY.map((x, i) => [x, HIS[i]]); this.at = 0 }
+    const k = this.at++, p = this.no, B = this.sec === 'B', [a, his] = this.queue.shift(), T = this.tune(a), ch = T.ch, arc = .82 + .28 * Math.sin(Math.PI * (k % 8 + 1) / 9), big = p > 2, dyn = v * arc * (p === 0 ? .78 : B ? .9 : big ? 1.14 : 1), P = (b, m, d, x, r = 'lh') => out.push({ b, m, d, v: dyn * x, i: 'p', r }); bar.ch = ch
+    const lo = inRange(ch.bass, 31); P(0, lo, 3, .85); if (big) P(0, lo + 12, 2.6, .5); P(1, inRange(ch.fifth, lo + 10), 1.9, .46); P(2, inRange(ch.pcs[1], lo + 14), .95, .42)   // he
+    this.sing(out, T.notes, dyn * 1.15, { ch, oct: -24, dress: big ? .2 : 0 }); if (!B) T.notes.forEach(x => P(x.b, x.m - 36, x.d, .78)); else this.under(out, T.notes, ch, dyn, -24, true); if (big && !B) T.notes.forEach(x => P(x.b, x.m - 12, x.d, .62, 'mel'))   // she
+    if (p || k > 7) { const V = this.tune(his).notes, g = p === 0 ? .34 : B ? .56 : big ? .56 : .48; for (const x of V) out.push({ b: x.b, m: x.m - (B ? 12 : 0), d: x.d * 1.01, v: g * arc, i: 'v', r: 'mel' }); if (big) for (const x of V) if (x.d >= 1) out.push({ b: x.b, m: walk(x.m - (B ? 12 : 0), x.b ? -1 : -2, ch.pcs), d: x.d, v: .26 * arc, i: 'v2', r: 'mel' }) }
+    if (M.organ && p && (big || k > 7)) this.pad(out, ch, 3, M.organ * dyn * (big ? 1 : .7)); if (k % 8 === 0 && p) out.push({ b: 0, m: 60, d: 1, v: .09, i: 'tri', r: 'dr' }); if (big && k === 0) out.push({ b: 0, m: 60, d: 1, v: .2, i: 'cym', r: 'dr' })
+    bar.pos = (k % 8) / 8; bar.rit = k % 8 === 7 ? .22 : k === 13 ? .1 : 0; return bar
+  }
+  // he comes to an end like a musician: a bar over the fifth, the fifth, home
+  cadence(k) {
+    const M = this.M, key = this.key = { t: M.key[0], mode: this.key.mode }, min = key.mode === 'min', ch = chord([min ? '0m/7' : '0M/7', '7D', min ? '0m' : '0M'][k], key), out = [], v = Math.max(.3, M.v) * (1 - k * .08), P = (b, m, d, x) => out.push({ b, m, d, v: v * x, i: 'p', r: 'ch' }), mel = [[4, 2], [3, 1], [0]][k]
+    P(0, inRange(ch.bass, 34), 6, .85); if (k < 2) { this.voicing(ch, 59).forEach(m => P(1, m, 2, .5)); mel.forEach((d, i) => P(i * 2, deg(key, d) - (key.t > 64 ? 12 : 0), 2, 1 - i * .15)) } else { [...this.voicing(ch, 58), nearPc(72, [mod(key.t, 12)])].forEach((m, i) => P(.12 + i * .13, m, 8, .72)); }
+    return { beats: k < 2 ? 3 : 6, notes: out, rit: [.1, .3, 0][k], ch, pos: 0 }
+  }
 }
 
 // ------------------------------------------------------------------ the engine
 const AHEAD = .2, LOOK = .34
-export const MOOD_NAMES = Object.keys(MOODS), EVENT_NAMES = 'notice grab drop land thunder cannon bell whistle bark howl flap hop gasp laugh applause boo cough jam tear sizzle cool start stop splash step pop curtain gong kite save moon card creak goodbye snap'.split(' '), LOOP_NAMES = Object.keys(LOOPS), THEME_NAMES = Object.keys(CARD)
+export const MOOD_NAMES = Object.keys(MOODS), EVENT_NAMES = 'notice grab drop land thunder cannon bell whistle bark howl flap hop gasp laugh applause boo cough jam tear sizzle cool start stop splash step pop curtain gong kite save moon card creak goodbye snap snip paperfall stamp calm patch drawer label peg piece gate doorhall umbrella eye scissorsup letterfall ageing sign prick wipe scissorsdown'.split(' '), LOOP_NAMES = Object.keys(LOOPS), THEME_NAMES = Object.keys(CARD), TUNE_NAMES = Object.keys(TUNES)
+
+const NEW = new Set('snip paperfall stamp calm patch drawer label peg piece gate doorhall umbrella eye scissorsup letterfall ageing sign prick wipe scissorsdown'.split(' '))
 
 export class Sound {
   constructor({ ctx = null, seed = (Date.now() % 1e6) + 1 } = {}) {
     this.ctx = ctx; this.given = !!ctx; this.R = rnd(seed); this.man = new Pianist(seed + 7)
-    this.ready = false; this.muted = false; this.volume = 1; this.tens = 0; this.q = []; this.beatAt = []; this.live = new Set(); this.nextBar = 0; this.wantLoop = {}; this.loops = {}; this.wish = null; this.spb = .5; this.motifEnd = 0; this.recent = {}; this.played = 0
+    this.ready = false; this.muted = false; this.volume = 1; this.tens = 0; this.q = []; this.beatAt = []; this.live = new Set(); this.nextBar = 0; this.wantLoop = {}; this.loops = {}; this.wish = null; this.closing = -1; this.spb = .5; this.motifEnd = 0; this.recent = {}; this.played = 0
   }
   start() {
     if (this.job) { if (!this.given && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return this.job }
@@ -458,7 +660,7 @@ export class Sound {
     const C = typeof AudioContext !== 'undefined' ? AudioContext : typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : null
     if (!this.ctx) { if (!C) return; try { this.ctx = new C({ latencyHint: 'interactive' }); this.ctx.resume().catch(() => {}) } catch { return } }
     this._graph(); await buildPiano()
-    if (this.given) await buildRest(); else buildRest()
+    if (this.given) await buildRest(); else buildRest().then(async () => { for (const i of [0, 1]) { await breathe(); farIR(i, this.ctx.sampleRate) } })
     this.ready = true; this.nextBar = this.ctx.currentTime + .08
     if (this.wish) { const [n, f] = this.wish; this.wish = null; this.mood(n, f) }
     for (const k in this.wantLoop) this.loop(k, this.wantLoop[k])
@@ -481,6 +683,7 @@ export class Sound {
     this.pianoBus = G(.62); const warm = F('peaking', 380, .8, 1.5), felt = F('highshelf', 3600, .7, -2.5); this.pianoBus.connect(warm); warm.connect(felt); felt.connect(this.music); felt.connect(G(.3, this.hall))
     { const p = c.createStereoPanner(), a = F('peaking', 380, .8, 1.5), b = F('highshelf', 3600, .7, -2.5), g = G(.62, p); this.sayBus = g; p.pan.value = -.25; p.connect(a); a.connect(b); b.connect(this.say); this.say.connect(G(.3, this.hall)) }
     this.place = [-.5, -.38, -.24, -.1, .05].map(p => { const s = c.createStereoPanner(); s.pan.value = p; s.connect(this.pianoBus); return s })
+    this.felt = felt; this.farPiano = G(0)   // the way into the big room, see _space
     // violin body
     let n = this.vioBus = G(1); for (const f of [F('highpass', 210, .8), F('peaking', 285, 3, 5), F('peaking', 470, 3, 5), F('peaking', 760, 2, -3), F('peaking', 1180, 2.5, 3), F('peaking', 2700, 1.2, 6), F('lowpass', 4500, .6)]) { n.connect(f); n = f } const vp = c.createStereoPanner(); vp.pan.value = .22; n.connect(vp); vp.connect(this.music); vp.connect(G(.5, this.hall))
     // organ chamber
@@ -492,17 +695,35 @@ export class Sound {
     const wb = c.createBuffer(1, SR * 5, SR); { const R = rnd(6), d = wb.getChannelData(0), g = drift(R, 7), h = drift(R, 2.3); for (let i = 0; i < d.length; i++) d[i] = (g() * .5 + h() * .7) * Math.min(1, Math.min(i, d.length - i) / 4000) } this.wobBuf = wb
     this.wob = null; this.wobUsers = 0
   }
+  // the big empty room of the second half. It is only built when somebody plays into it, so the first half does not pay for it
+  _space() {
+    if (this.far) return this.far; const c = this.ctx, G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g }, v = c.createConvolver(), h = c.createBiquadFilter(), b = c.createBuffer(2, farIR(0, c.sampleRate).length, c.sampleRate)
+    for (const i of [0, 1]) b.copyToChannel(farIR(i, c.sampleRate), i); v.buffer = b; h.type = 'highpass'; h.frequency.value = 220; this.far = G(1, h); h.connect(v); v.connect(G(1.3, this.duck)); this.farPiano.connect(this.far)
+    this.noteBus = G(.62, this.say); this.noteBus.connect(G(.8, this.far)); this.noteBus.connect(G(.25, this.hall)); this.notePan = c.createStereoPanner(); this.notePan.connect(this.noteBus); return this.far
+  }
   _wobble() { if (!this.wob) { const s = this.ctx.createBufferSource(); s.buffer = this.wobBuf; s.loop = true; s.start(); this.wob = s } return this.wob }
   _voice(nodes, last, end) { const v = { nodes, end }; this.live.add(v); last.onended = () => { for (const n of nodes) try { n.disconnect() } catch {} this.live.delete(v) }; return v }
 
   // ---- instruments
-  _piano(m, t, d, v, say) {
+  _piano(m, t, d, v, say, bus) {
     m = Math.round(clamp(m, 31, 90)); v = clamp(v, .02, 1); let k = 0, best = 99; for (const p of PITCH) if (Math.abs(p - m) < best) { best = Math.abs(p - m); k = p }
     const c = this.ctx, loud = v > .47, b = BANK.piano[k + (loud ? 'f' : 'p')]; if (!b) return
     if (this.live.size > (say ? 130 : 90)) return
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = 2 ** ((m - k) / 12)
     const a = (loud ? .16 + 1.02 * (v - .47) ** 1.1 + .2 : .05 + .72 * v ** 1.35 + .02) * (m > 80 ? .8 : 1), rel = m > 84 ? .16 : lerp(.11, .045, clamp((m - 33) / 45)), off = t + Math.max(.05, d)
-    g.gain.setValueAtTime(a, t); g.gain.setTargetAtTime(0, off, rel); s.connect(g); g.connect(say ? this.sayBus : this.place[clamp(Math.floor((m - 31) / 12), 0, 4)]); s.start(t); s.stop(off + rel * 9); const vo = this._voice([s, g], s, off); vo.g = g; vo.t0 = t
+    g.gain.setValueAtTime(a, t); g.gain.setTargetAtTime(0, off, rel); s.connect(g); g.connect(bus || (say ? this.sayBus : this.place[clamp(Math.floor((m - 31) / 12), 0, 4)])); s.start(t); s.stop(off + rel * 9); const vo = this._voice([s, g], s, off); vo.g = g; vo.t0 = t
+  }
+  // plucked with the finger
+  _pluck(m, t, d, v) {
+    m = Math.round(clamp(m, 31, 74)); let k = PLUCKED[0]; for (const p of PLUCKED) if (Math.abs(p - m) < Math.abs(k - m)) k = p; if (this.live.size > 90) return
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), off = t + Math.max(.12, d), a = .16 + 1.1 * clamp(v) ** 1.3; s.buffer = getPluck(k); s.playbackRate.value = 2 ** ((m - k) / 12)
+    g.gain.setValueAtTime(a, t); g.gain.setTargetAtTime(0, off, .055); s.connect(g); g.connect(this.place[clamp(Math.floor((m - 26) / 10), 0, 4)]); s.start(t); s.stop(off + .5); const vo = this._voice([s, g], s, off); vo.g = g; vo.t0 = t
+  }
+  // the film runs backwards, so the tone comes out of nothing, grows, and stops at the hammer
+  _back(m, t, d, v, bus) {
+    m = Math.round(clamp(m, 31, 90)); let k = PITCH[0]; for (const p of PITCH) if (Math.abs(p - m) < Math.abs(k - m)) k = p; if (!BANK.piano[k + 'p'] || this.live.size > 90) return
+    const c = this.ctx, b = getBack(k), rate = 2 ** ((m - k) / 12), L = Math.min(Math.max(.25, d), b.duration / rate - .01), s = c.createBufferSource(), g = c.createGain(), a = (.09 + 1.15 * clamp(v) ** 1.25) * (m > 80 ? .8 : 1)
+    s.buffer = b; s.playbackRate.value = rate; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + L * .72); s.connect(g); g.connect(bus || this.place[clamp(Math.floor((m - 31) / 12), 0, 4)]); s.start(t, b.duration - L * rate); const vo = this._voice([s, g], s, t + L); vo.g = g; vo.t0 = t
   }
   _violin(m, t, d, v, from) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(), f = hz(m), wg = c.createGain(), ns = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain()
@@ -522,9 +743,9 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .09); g.gain.setValueAtTime(a, t + Math.max(.1, d)); g.gain.linearRampToValueAtTime(0, t + Math.max(.1, d) + .16); la.gain.setValueAtTime(a * .13, t); la.gain.setValueAtTime(a * .13, t + Math.max(.1, d)); la.gain.linearRampToValueAtTime(0, t + Math.max(.1, d) + .16)
     o.connect(g); p.connect(pg); pg.connect(g); g.connect(wg); wg.connect(this.orgBus); for (const x of [o, p, l]) { x.start(t); x.stop(end) } const vo = this._voice([o, p, g, pg, l, lg, la, wg], o, end); vo.g = wg; vo.t0 = t
   }
-  _shot(name, t, g, { rate = 1, pan = 0, bus = this.foley, wet = WET[name] ?? .16 } = {}) {
+  _shot(name, t, g, { rate = 1, pan = 0, bus = this.foley, wet = WET[name] ?? .16, far = 0 } = {}) {
     const set = getFx(name), b = set[(this.recent[name] = ((this.recent[name] ?? -1) + 1 + (set.length > 2 ? this.R() * (set.length - 1) | 0 : 0))) % set.length], c = this.ctx, s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), w = c.createGain()
-    s.buffer = b; s.playbackRate.value = rate; a.gain.value = g; p.pan.value = clamp(pan, -1, 1) * .8; w.gain.value = wet; s.connect(a); a.connect(p); p.connect(bus); p.connect(w); w.connect(this.hall); s.start(t); return this._voice([s, a, p, w], s, t + b.duration / rate)
+    s.buffer = b; s.playbackRate.value = rate; a.gain.value = g; p.pan.value = clamp(pan, -1, 1) * .8; w.gain.value = wet; s.connect(a); a.connect(p); p.connect(bus); p.connect(w); w.connect(this.hall); s.start(t); const all = [s, a, p, w]; if (far) { const z = c.createGain(); z.gain.value = far; p.connect(z); z.connect(this._space()); all.push(z) } return this._voice(all, s, t + b.duration / rate)
   }
 
   // ---- the clockwork
@@ -533,17 +754,21 @@ export class Sound {
     if (man.M && this.nextBar < now - .6) { this.q.length = 0; this.nextBar = now + .06 }   // the page slept
     let guard = 0; while ((man.M || this.pend) && this.nextBar < now + LOOK && guard++ < 8) this._bar(now)
     while (this.q.length && this.q[0].t < now + AHEAD) { const n = this.q.shift(); if (n.t > now - .12) this._note(n, Math.max(n.t, now + .002)) }
+    if (this.autoNote && now > this.autoNote) this.note('tilly', (this.noteAt?.tilly ?? -1) + 1, { gain: this.autoGain, pan: this.autoPan })   // something stayed and nobody asked for its note
+    if (this.farOpen && !this.hadRoom && now > this.farShut) { this.farOpen = false; this.felt.disconnect(this.farPiano) }   // an unused room costs nothing
     this._weather(now)
   }
   _note(n, t) {
     this.played++; const v = n.v
-    if (n.i === 'p') this._piano(n.m, t, n.d, v); else if (n.i === 'v') { this._violin(n.m, t, n.d, v, this.vioLast && t - this.vioLast.end < .12 ? this.vioLast.m : 0); this.vioLast = { m: n.m, end: t + n.d } } else if (n.i === 'v2') this._violin(n.m, t, n.d, v, 0); else if (n.i === 'o') this._organ(n.m, t, n.d, v); else this._shot(n.i, t, v * .9, { bus: this.drumBus, wet: 0, rate: 1 + (this.R() - .5) * .05, pan: n.i === 'cym' ? .5 : n.i === 'wood' ? .35 : .45 })
+    if (n.i === 'p') this._piano(n.m, t, n.d, v); else if (n.i === 'v') { this._violin(n.m, t, n.d, v, this.vioLast && t - this.vioLast.end < .12 ? this.vioLast.m : 0); this.vioLast = { m: n.m, end: t + n.d } } else if (n.i === 'v2') this._violin(n.m, t, n.d, v, 0); else if (n.i === 'o') this._organ(n.m, t, n.d, v); else if (n.i === 'k') this._pluck(n.m, t, n.d, v); else if (n.i === 'b') this._back(n.m, t, n.d, v)
+    else if (n.i === 'heart' || n.i === 'clock') this._shot(n.i, t, v * .9, { bus: this.drumBus, wet: .12, rate: 2 ** ((n.m - 60) / 12) * (1 + (this.R() - .5) * .02), pan: n.i === 'clock' ? -.45 : -.1 }); else this._shot(n.i, t, v * .9, { bus: this.drumBus, wet: 0, rate: 1 + (this.R() - .5) * .05, pan: n.i === 'cym' ? .5 : n.i === 'wood' ? .35 : .45 })
   }
   _bar(now) {
     const man = this.man; let bar
-    if (this.pend) { const p = this.pend, from = man.mood; this.pend = null; man.set(p); if (!man.M) return; this.vioLast = null; this._level(man.M.vol, .05); if (from !== 'silence' && !this.cut && !man.M.open) bar = man.turn(from); this.cut = false }
+    if (this.pend) { const p = this.pend, from = man.mood; this.pend = null; this.closing = -1; man.set(p); if (!man.M) return; this.vioLast = null; this._level(man.M.vol, .05); if (from !== 'silence' && !this.cut && !man.M.open && !man.M.bare) bar = man.turn(from); this.cut = false }
     if (!man.M) return
     if (this.carry) { if (!bar && this._hang(now)) return; this.carry = null }
+    if (this.closing >= 0 && !bar) { if (this.closing > 2) { this.closing = -1; man.set('silence'); this.moodName = 'silence'; return } bar = man.cadence(this.closing++) }
     man.tens = this.tens; bar ||= man.write()
     const M = man.M, R = this.R, T0 = Math.max(this.nextBar, now + .01), beats = bar.beats, t = this.tens
     this.wander = clamp((this.wander || 0) + (R() - .5) * .02, -.02, .02)
@@ -555,14 +780,15 @@ export class Sound {
       if (n.r === 'mel' && n.i === 'p' && at(n.b) < this.motifEnd) continue
       let b = n.b; if (waltz && n.r === 'lh' && Math.floor(b) === 1) b -= .055
       let tt = at(b) + (R() + R() - 1) * (n.i === 'p' ? .007 : .003) + (n.r === 'mel' && n.i === 'p' ? slur : 0), d = Math.max(.05, at(n.b + n.d) - at(n.b)), v = n.v * (1 + (R() - .5) * .16)
-      if (M.pedal && n.i === 'p') d = Math.max(d, this.nextBar - tt + .05)
+      if (M.pedal && n.i === 'p' && n.r !== 'old') d = Math.max(d, this.nextBar - tt + .05)
       const e = { t: Math.max(T0 - .06, tt), m: n.m, d, v, i: n.i, r: n.r }
       if (n.r === 'mel' && n.i === 'p' && R() < M.err * (1 + 2 * t)) { this.q.push({ ...e, m: e.m + (R() < .5 ? 1 : -1), d: .07, v: v * .8 }); e.t += .085 + R() * .04; if (R() < .25) e.v *= .5 }   // wrong key, quickly put right
       this.q.push(e)
     }
     this.q.sort((a, b) => a.t - b.t)
   }
-  _level(v, s) { const t = this.ctx.currentTime; for (const [g, x] of [[this.music.gain, v], [this.say.gain, v ? .9 : 0]]) { g.cancelScheduledValues(t); g.setTargetAtTime(x, t, Math.max(.008, s / 3)) } }
+  _level(v, s) { const t = this.ctx.currentTime, room = v && (this.pend ? MOODS[this.pend] : this.man.M)?.room || 0; if (room) { this._space(); if (!this.farOpen) { this.farOpen = true; this.felt.connect(this.farPiano) } } if (room || this.hadRoom) { this.hadRoom = room; this.farPiano.gain.setTargetAtTime(room, t, .05); this.farShut = t + 1 }
+    for (const [g, x] of [[this.music.gain, v], [this.say.gain, v ? .9 : 0]]) { g.cancelScheduledValues(t); g.setTargetAtTime(x, t, Math.max(.008, s / 3)) } }
   _damp(rel = .06) {
     const t = this.ctx.currentTime
     for (const v of this.live) for (const n of [v.g, v.n]) if (n) { const a = n.gain; if (v.t0 > t) { a.cancelScheduledValues(0); a.setValueAtTime(0, t) } else { if (a.cancelAndHoldAtTime) a.cancelAndHoldAtTime(t); else a.cancelScheduledValues(t); a.setTargetAtTime(0, t, rel) } }   // a note that has not begun never will
@@ -570,7 +796,7 @@ export class Sound {
 
   mood(name, fade = 1) {
     if (!(name in MOODS)) return; if (!this.ready) { this.wish = [name, fade]; return }
-    this.moodName = name; const now = this.ctx.currentTime, man = this.man; if (man.mood !== name) this.carry = null
+    this.moodName = name; this.closing = -1; const now = this.ctx.currentTime, man = this.man; if (man.mood !== name) this.carry = null
     if (name === 'silence') { this.pend = null; man.set('silence'); this.q = this.q.filter(n => n.t < now + Math.min(fade * .6, 1.5)); this._level(0, fade); const id = this.sil = {}; const done = () => { if (this.sil === id && !man.M) { this.q.length = 0; this._damp(.03) } }; this.endAt = now + fade * 1.7 + .05; this.endFn = done; return }
     this.sil = this.endFn = null
     if (!man.M) { this.pend = name; this.q.length = 0; this._damp(.05); this._level(MOODS[name].vol, .02); this.nextBar = now + .05; return }
@@ -580,13 +806,27 @@ export class Sound {
     else { const lim = now + Math.max(.35, fade), c = this.beatAt.find(x => x > now + .1); if (this.nextBar > lim && c && c < this.nextBar) { this.nextBar = c; this.q = this.q.filter(n => n.t < c - .02) } }
   }
   tension(x) { this.tens = clamp(+x || 0) }
+  // one note of a tune, for things that are built one by one: note('tilly', 0), note('tilly', 1), ... Whoever calls it 27 times has heard the whole tune.
+  // Also 'lullaby' and 'waltz'. back: the tone runs backwards. low: the bass note that belongs to it sounds with the first note of every bar. Returns the midi number
+  note(id, n = 0, { gain = 1, pan = 0, back = false, low = true } = {}) {
+    const T = TUNES[id]; if (!T) return null; n = mod(Math.round(+n || 0), T.length); (this.noteAt ||= {})[id] = n; const [p, ch, first] = T[n], key = { t: this.key?.t ?? 65, mode: 'maj' }, sh = 12 * Math.round((74 - deg(key, 4)) / 12), m = deg(key, parseInt(p), p.endsWith('#') ? 1 : p.endsWith('b') ? -1 : 0) + sh
+    if (!this.ready) return m; const t = this.ctx.currentTime + .012; this.autoNote = 0; if (!this.man.M) this._pianoAlone(); this._space(); this.noteT = t; const to = this.notePan
+    this.notePan.pan.setValueAtTime(clamp(pan, -1, 1) * .5, t)
+    if (back) this._back(m, t, 1.1, .32 * gain, to); else { this._piano(m, t, 2.6, .44 * gain, true, to); this._piano(m + 12, t + .014, 2.2, .2 * gain, true, to); if (first && low) this._piano(inRange(chord(ch, key).bass, 41), t + .03, 3.2, .25 * gain, true, to) }
+    this.motifEnd = Math.max(this.motifEnd, t + 1.1); return m
+  }
+  // he brings the piece to an end like a musician, three bars, and is silent then. Returns the seconds until the last chord
+  finish() {
+    if (!this.ready || !this.man.M || this.pend) { this.mood('silence', .5); return 0 }
+    if (this.closing < 0) { this.closing = 0; this.carry = null } return Math.max(0, this.nextBar - this.ctx.currentTime) + 6.9 * 60 / this.man.M.bpm
+  }
 
   // the notes of a calling card, beats from 0
   _card(id, key, v, ins, up = 0) {
     const K = CARD[id], out = [], oct = 12 * (K.oct || 0) + up, add = (b, m, d, vv, i = 'p') => out.push({ b, m, d, v: vv, i })
     const mode = MODE[key.mode].map(x => mod(key.t + x, 12))
     line(key, K.mel).forEach((n, i) => {
-      const m = clamp(n.m + oct, 33, 90), d = n.d * (K.st || 1.05); add(n.b, m, d, v * (n.b % 1 ? .85 : 1), ins)
+      const m = clamp(n.m + oct, 33, 90), d = n.d * (K.st || 1.05); add(n.b, m, d, v * (n.b % 1 ? .85 : 1), ins); if (K.low) add(n.b, m - 12, d, v * .72)
       if (K.six) add(n.b, walk(m, -5, mode), d, v * .7); if (K.dbl) add(n.b, m + K.dbl, d, v * .75); if (K.third && i % 2 === 0) add(n.b, walk(m, -2, mode), d * 1.2, v * .7)
       if (K.fifth && n.b % 1 < .1) add(n.b, key.t - 12, .3, v * .6), add(n.b, key.t - 5, .3, v * .5); if (K.bells) { add(n.b, m - 5, 2.5, v * .5); add(n.b + .02, m - 24, 2.5, v * .6) }
       if (K.wrong && i === 4) add(n.b, m + 1, .4, v * .55)
@@ -602,14 +842,15 @@ export class Sound {
     const spb = clamp(M ? this.spb * (this.spb < .37 ? 1.4 : 1) : .46, .3, .62) * (K.slow || 1) * (sad ? 1.35 : fast ? .78 : 1), t0 = (M && this.beatAt.find(x => x > now + .05 && x < now + .9)) || now + .03, ins = /violin/.test(how) ? 'v' : /organ/.test(how) ? 'o' : K.i || 'p', v = K.v * (sad ? .62 : 1) * (M && M.v < .35 ? .75 : 1)
     if (!M) this._pianoAlone()
     const end = t0 + K.len * spb; if (M) this.q = this.q.filter(n => !(n.r === 'mel' && n.i === 'p' && n.t >= t0 - .03 && n.t < end)); this.motifEnd = Math.max(this.motifEnd, end)
-    for (const n of this._card(id, key, v, ins)) this.q.push({ t: t0 + n.b * spb, m: n.m, d: n.d * spb, v: n.v, i: n.i, r: 'card' })
+    const card = this._card(id, key, v, ins), lead = M?.lead; if (/cut/.test(how)) { const b = Math.max(...card.map(n => n.b)); for (let i = card.length - 1; i >= 0; i--) if (card[i].b >= b) card.splice(i, 1) }   // 'cut': it breaks off before the last note
+    for (const n of card) this.q.push({ t: t0 + n.b * spb, m: lead && n.m > 72 ? n.m - 12 : n.m, d: n.d * spb, v: n.v, i: lead && n.i === 'p' ? lead : n.i, r: 'card' })
     this.q.sort((a, b) => a.t - b.t)
   }
   // Whoever hangs in the air, the music hangs there too: the band stops, only this person's tune over a bass that will not come home,
   // and again half a step higher, and again. Feet on the ground: pa-DUM, home, and the film goes on.
   _lift(id) {
     const now = this.ctx.currentTime, man = this.man; this.lifts ||= {}; const no = this.lifts[id] = (this.lifts[id] ?? -1) + 1
-    if (!man.M || this.pend) return this.theme(id, no % 2 ? 'fast' : '')
+    if (!man.M || this.pend || man.M.stay || this.closing >= 0) return this.theme(id, no % 2 ? 'fast' : '')
     const t0 = this.beatAt.find(x => x > now + .13 && x < now + .42) || now + .15
     this.q = this.q.filter(n => n.t < t0 - .02); this.nextBar = t0; this.vioLast = null
     this.carry = { id, no, k: 0, base: man.key.t, mode: no % 4 === 2 ? (man.key.mode === 'min' ? 'maj' : 'min') : man.key.mode }; for (const v of this.live) if (v.end > t0 + .1) for (const n of [v.g, v.n]) if (n) { const a = n.gain; if (a.cancelAndHoldAtTime) a.cancelAndHoldAtTime(t0); a.setTargetAtTime(0, t0, .07) }
@@ -622,9 +863,10 @@ export class Sound {
     if (!wait) for (const n of this._card(C.id, key, v, K.i || 'p', C.no % 4 === 1 && (K.oct || 0) < 1 ? 12 : 0)) add(n.b, n.m, n.d, n.v, n.i)
     else if (k === 6) { this.spb = spb; this.nextBar = T0 + 4 * spb; for (const b of [0, 1, 2, 3]) add(b, 60, .2, .2, 'wood', 'dr'); this.q.sort((a, b) => a.t - b.t); return true }   // only the clock ticks
     else { const top = key.t + 19; for (let b = 0; b < 3; b += .25) add(b, top + (b * 4 % 2 ? 1 : 0), .24, v * (.4 + .12 * Math.sin(b * 2))); if (k % 2) add(3.5, top + 5, .3, v * .6) }   // he runs out of tune, trembles on one note and looks at the hand
-    if (!K.oom || wait) for (let b = 0; b < len; b++) { if (b % 2 === 0) { add(b, dom, .5, v * .62); if (hot) add(b, dom + 12, .4, v * .45) } else if (!K.bells) { add(b, dom + 16, .28, v * .36); add(b, dom + 22, .28, v * .33) } if (hot) for (let j = 1; j < 3; j++) add(b + j / 3, dom + (j % 2 ? 12 : 0), .3, v * .34) }
+    // where there is nothing, there is nothing under it either
+    if (M.still) {} else if (!K.oom || wait) for (let b = 0; b < len; b++) { if (b % 2 === 0) { add(b, dom, .5, v * .62); if (hot) add(b, dom + 12, .4, v * .45) } else if (!K.bells) { add(b, dom + 16, .28, v * .36); add(b, dom + 22, .28, v * .33) } if (hot) for (let j = 1; j < 3; j++) add(b + j / 3, dom + (j % 2 ? 12 : 0), .3, v * .34) }
     else add(0, dom, len, v * .5)
-    for (let b = wait ? 0 : 1; b < len; b += 2) add(b, 60, .2, .1 + .02 * Math.min(k, 5), 'wood', 'dr')
+    if (!M.still) for (let b = wait ? 0 : 1; b < len; b += 2) add(b, 60, .2, .1 + .02 * Math.min(k, 5), 'wood', 'dr')
     this.spb = spb; this.key = key; this.nextBar = T0 + len * spb; this.beatAt = this.beatAt.filter(x => x > now - 1 && x < T0 - .01); for (let b = 0; b < len; b++) this.beatAt.push(T0 + b * spb); this.barNo = (this.barNo || 0) + 1; this.q.sort((a, b) => a.t - b.t); return true
   }
   _down(why, gain) {   // home again
@@ -636,8 +878,10 @@ export class Sound {
     this.beatAt = this.beatAt.filter(x => x <= now); this.vioLast = null
   }
 
-  event(name, { pan = 0, gain = 1, pitch = 1 } = {}) {
-    if (!this.ready || !(name in EV)) return; const now = this.ctx.currentTime, R = this.R; this.lastEv ||= {}; if (now - (this.lastEv[name] ?? -1) < (name === 'step' ? .03 : .045)) return; this.lastEv[name] = now
+  event(name, { pan = 0, gain = 1, pitch = 1, speed, n } = {}) {
+    if (!Number.isFinite(pan)) pan = 0; if (!Number.isFinite(gain)) gain = 1; if (!Number.isFinite(pitch)) pitch = 1   // a sound without a place comes from the middle. It never stops the film
+    if (!this.ready || !(name in EV)) return; const now = this.ctx.currentTime, R = this.R; this.lastEv ||= {}; if (now - (this.lastEv[name] ?? -1) < (name === 'step' ? .03 : name === 'snip' ? lerp(.2, .075, clamp((speed ?? 1200) / 1500)) : name === 'calm' ? .11 : .045)) return; this.lastEv[name] = now
+    if (NEW.has(name)) return this._second(name, now, pan, gain, pitch, speed, n)
     const home = this.carry && /^(land|save|splash)$/.test(name); if (home) this._down(name, gain)
     const jit = ['bell', 'gong', 'save', 'goodbye', 'moon'].includes(name) ? 1 : 1 + (R() - .5) * .08, k = this.key || { t: 62, mode: 'min' }
     const bellRate = name === 'bell' || name === 'goodbye' ? 2 ** ((mod(k.t - 62 + 6, 12) - 6) / 12) : 1
@@ -658,13 +902,29 @@ export class Sound {
     else if (name === 'jam') for (const x of [0, 1, 2, 5, 6, 11, 13]) P(.1 + x * .006, 50 + x, .5, .62)
     else if (name === 'gasp') { const c = [59, 62, 65, 68]; for (let i = 0; i < 8; i++) c.forEach((m, j) => (i + j) % 2 && P(.1 + i * .06, m, .09, .2 + i * .015)) }
   }
+  // the noises of the second half. The pianist does not comment on them, with two exceptions: in the white (or in silence) he plays the next note of her tune when something stays,
+  // unless the reel asks for it itself with note('tilly', n), and he climbs one step when she grows
+  _second(name, now, pan, gain, pitch, speed, n) {
+    const R = this.R, key = this.key || { t: 65, mode: 'maj' }; let rate = pitch * (1 + (R() - .5) * .08), far = 0
+    if (name === 'snip') { let r; do r = (R() - .5) * .26; while (Math.abs(r - (this.snipR ?? 9)) < .035); this.snipR = r; const v = clamp((speed ?? 700) / 1500); rate = pitch * (1 + r) * lerp(.86, 1.24, v); gain *= lerp(.75, 1.1, v) }
+    else if (name === 'calm') { const s = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], x = s[clamp(Math.round((pitch - 1) * 10), 0, 10)]; rate = 2 ** ((x + mod(key.t - 74 + 6, 12) - 6 - (pitch < .95 ? 5 : 0)) / 12); far = .5 }   // pitch 1 to 2 climbs a ladder of eleven steps
+    else if (name === 'ageing') {
+      const i = this.age = n ?? (now - (this.ageAt ?? -99) > 45 || this.age > 12 ? 0 : (this.age ?? -1) + 1); this.ageAt = now; const m = deg({ t: key.t, mode: 'maj' }, i) - 12; rate = 2 ** ((m - 69) / 12)
+      if (!this.man.M) this._pianoAlone(); this._piano(m, now + .016, .9, .4 * gain, true); if (m < 79) this._piano(m + 12, now + .024, .5, .24 * gain, true)
+    } else if (name === 'letterfall') rate = pitch * lerp(.84, 1.2, R())
+    else if (name === 'stamp') { far = .35; if ((!this.man.M || this.man.mood === 'white') && now - (this.noteT ?? -9) > .15) { this.autoNote = now + .06; this.autoGain = gain; this.autoPan = pan } }
+    else if (name === 'sign' || name === 'doorhall' || name === 'scissorsup') rate = pitch
+    this._shot(name, now + .004, EV[name] * gain * (1 + (R() - .5) * .14), { rate, pan, far })
+    if (this.man.M && DUCK[name] && this.man.M.v * this.man.M.vol > .3) this._step(name, gain, now)
+  }
+  _step(name, gain, now) { const [x, d] = DUCK[name], g = this.duck.gain, y = 1 - (1 - x) * clamp(gain * 1.2), end = now + d; if (!(this.duckEnd > end && this.duckTo <= y)) { g.cancelScheduledValues(now); g.setTargetAtTime(y, now, .025); g.setTargetAtTime(1, end, .28); this.duckEnd = end; this.duckTo = y } }   // he steps back
   _pianoAlone() { const f = this.endFn; this.endFn = null; if (f) f(); this._level(.85, f ? .06 : .01) }   // he had stopped, but this he must comment
 
   loop(name, level = 0) {
     if (!(name in LOOPS)) return; level = clamp(+level || 0); this.wantLoop[name] = level; if (!this.ready) return
     let L = this.loops[name]; const c = this.ctx, t = c.currentTime
     if (!L) { if (level < .003) return; const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), w = c.createGain(); s.buffer = getLoop(name); s.loop = true; f.type = name === 'wind' ? 'bandpass' : 'lowpass'; f.frequency.value = name === 'wind' ? 620 : 9000; f.Q.value = name === 'wind' ? 1.3 : .5; g.gain.value = 0; w.gain.value = name === 'projector' ? .12 : .25; s.connect(f); f.connect(g); g.connect(this.air); g.connect(w); w.connect(this.hall); s.start(t, this.R() * s.buffer.duration); L = this.loops[name] = { s, g, f, w, level: -1 } }
-    if (Math.abs(L.level - level) > .004) { L.level = level; L.dead = level < .003 ? t + 1.6 : 0; if (name !== 'wind') L.g.gain.setTargetAtTime(L.dead ? 0 : LV[name] * level ** 1.2, t, .22); if (name === 'rain' || name === 'fire') L.f.frequency.setTargetAtTime(2200 + 6500 * level, t, .3) }
+    if (Math.abs(L.level - level) > .004) { L.level = level; L.dead = level < .003 ? t + 1.6 : 0; if (name !== 'wind') L.g.gain.setTargetAtTime(L.dead ? 0 : LV[name] * level ** 1.2, t, name === 'foyer' ? .5 : .22); if (name === 'rain' || name === 'fire') L.f.frequency.setTargetAtTime(2200 + 6500 * level, t, .3) }
   }
   _weather(now) {
     if (this.endFn && now > this.endAt) { const f = this.endFn; this.endFn = null; f() }
@@ -695,4 +955,4 @@ export class Sound {
   stats() { let n = 0; for (const v of this.live) n += v.nodes.length; return { voices: this.live.size, nodes: n, queue: this.q.length, loops: Object.keys(this.loops).length, played: this.played } }
 }
 
-export const _score = { Pianist, MOODS, CARD, pianoNote, SR, FX, LOOPS, kit: { all, mk, wn, norm, env, ad, bell, mix, sat, tail, bq, sweep, modes, drift, throat, vow, crack, paper, rip, ring, ringNoise } }   // for the note checks in work/sound
+export const _score = { Pianist, MOODS, CARD, TUNES, EV, pianoNote, pluckNote, SR, FX, LOOPS, chord, MODE, kit: { all, mk, wn, norm, env, ad, bell, mix, sat, tail, bq, sweep, modes, drift, throat, vow, crack, paper, rip, ring, ringNoise } }   // for the note checks in work/sound

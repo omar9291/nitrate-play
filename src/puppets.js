@@ -2,6 +2,8 @@
 // pieces are written as short point lists, cut into small irregular facets, joined at round pins.
 // Origin of a puppet = its feet. x forward (to the right when facing is +1), y down.
 import { clamp, lerp, smooth, hash, rnd, TAU } from './const.js'
+import { tr } from './lang.js'
+import { partTwo } from './puppets2.js'
 
 const { sin, cos, abs, max, min, PI, hypot, atan2, acos, sqrt, exp, sign, floor, ceil, round } = Math
 
@@ -240,6 +242,12 @@ SPEC.lamplighter = () => ({
   hang: [-10, -118], headY: 138,
 })
 
+// The second half brings more people, things and habits. They live in puppets2.js and register here, always behind the old ones.
+const MORE = { mode: {}, hold: {}, prop: {} }
+/** A new person: cast = a row like those in CAST, fn() = the pieces like SPEC. Only appended, so the edges of the old people stay as they are. */
+export function addCast(id, cast, fn) { if (!CAST[id]) CAST[id] = cast; SPEC[id] = fn }
+/** Tilly, or one of her years that still walks and stands like a child. Takes a puppet or an id. */
+export const isKid = p => { const id = typeof p === 'string' ? p : p && p.id; return id === 'tilly' || !!(CAST[id] && CAST[id].kid) }
 const built = {}
 const spec = id => { if (!built[id]) { cutSeed = 101 + Object.keys(CAST).indexOf(id) * 997; built[id] = SPEC[id]() } return built[id] }
 
@@ -247,10 +255,11 @@ const spec = id => { if (!built[id]) { cutSeed = 101 + Object.keys(CAST).indexOf
 let sheetC = null, sheetG = null
 const sheet = (w, h) => { if (!sheetC) { sheetC = document.createElement('canvas'); sheetC.width = 64; sheetC.height = 64; sheetG = sheetC.getContext('2d') } if (sheetC.width < w || sheetC.height < h) { sheetC.width = max(sheetC.width, w); sheetC.height = max(sheetC.height, h) } return sheetG }
 const BOX = { l: 175, r: 175, t: 300, b: 62 }, SEAM = 2.3
-const seam = (g, line, w = SEAM) => { g.globalCompositeOperation = 'destination-out'; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(line); g.globalCompositeOperation = 'source-over' }
+let bare = false                                                // true: the back of a figure, plain paper without seams and patterns
+const seam = (g, line, w = SEAM) => { if (bare) return; g.globalCompositeOperation = 'destination-out'; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(line); g.globalCompositeOperation = 'source-over' }
 // lay a piece down so that light falls through its holes, whatever lies behind it
-const lay = (g, c) => { g.globalCompositeOperation = 'destination-out'; g.fill(c.line); g.globalCompositeOperation = 'source-over'; g.fill(c.body, 'evenodd') }
-const pin = (g, x, y, r = 2.3) => { g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalCompositeOperation = 'source-over'; g.beginPath(); g.arc(x, y, r * .52, 0, TAU); g.fill() }
+const lay = (g, c) => { if (bare) { g.fill(c.line); return } g.globalCompositeOperation = 'destination-out'; g.fill(c.line); g.globalCompositeOperation = 'source-over'; g.fill(c.body, 'evenodd') }
+const pin = (g, x, y, r = 2.3) => { if (bare) r *= .55; g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalCompositeOperation = 'source-over'; g.beginPath(); g.arc(x, y, r * .52, 0, TAU); g.fill() }
 
 /* ------------------------------------------------------------------ pose channels */
 const K = ['px', 'py', 'rot', 'sp', 'hd', 'jaw', 'aN', 'eN', 'aF', 'eF', 'lN', 'kN', 'fN', 'lF', 'kF', 'fF', 'sk', 'skY', 'lid', 'sq', 'hop', 'shk', 'tl', 'ox', 'oy']
@@ -262,7 +271,7 @@ const HOLD_ARM = { // near arm: shoulder, elbow (kept while standing, walking an
 }
 
 const LOAD = new Set(['lantern', 'loaf', 'whistle', 'bouquet'])   // things that would hang in front of the face when the arm goes up
-const id0 = (p, a, b) => p.id === 'tilly' ? a : b
+const id0 = (p, a, b) => isKid(p) ? a : b
 class Spring { constructor() { this.a = 0; this.v = 0 } step(t, k, c, h) { this.v += (k * (t - this.a) - c * this.v) * h; this.a += this.v * h; if (this.a > 2.2) { this.a = 2.2; this.v *= -.3 } if (this.a < -2.2) { this.a = -2.2; this.v *= -.3 } } }
 
 /* Two black papers on top of each other would be one black blot. A thread of light runs round the upper one; blended with
@@ -285,11 +294,16 @@ function rim(ctx, W, H, ix, iy, r) {   // r: half the width of a body, the empty
   g.globalCompositeOperation = 'source-in'; g.fillStyle = RIM; g.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighten'; ctx.drawImage(rimC, 0, 0, w, h, ix + x, iy + y, w, h); ctx.globalCompositeOperation = 'source-over'
 }
 
+/* The Mayor's hat after the scissors: the same hat, only half of it. Clips to the lower (0) or the upper part (1). */
+const SNIP = [[-40, -25], [-4, -30.5], [-2.6, -28.6], [40, -36]], SNIPB = [[-60, -41], [2, -47], [3.4, -45], [60, -52]]
+const snip = (g, up, L = SNIP) => { g.beginPath(); L.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); const y = up ? -200 : 60; g.lineTo(L[3][0], y); g.lineTo(L[0][0], y); g.closePath(); g.clip() }
+
 export class Puppet {
   constructor(id = 'tilly', seed = 1) {
     if (!CAST[id]) id = 'tilly'
     this.id = id; this.seed = seed; this.mode = 'idle'; this.facing = 1; this.look = null; this.hold = CAST[id].hold; this.speed = 0
     this.vel = { x: 0, y: 0 }; this.hatOff = 0; this.hang = { x: 0, y: 0 }; this.headY = 0
+    this.short = false; this.open = CAST[id].open; this.gait = null; this.also = null // short: the Mayor after the scissors. open: umbrella 0..1. gait: 'tiptoe' instead of walking. also: 'kite' or 'string' in the far hand
     this.t = hash(seed * 7 + id.length) * 20; this.phase = hash(seed * 13 + 5); this.mt = 0; this.calm = 0
     this._m = ''; this._f = 1; this._hf = 1; this._x = null; this._y = 0; this._b = 1; this._hat = 0; this._ld = 0; this._pv = { x: 0, y: 0 }; this._blink = 1 + hash(seed * 3) * 3
     this.cur = blank(); this.from = blank(); this.tg = blank()
@@ -300,6 +314,12 @@ export class Puppet {
     this.update(1e-4); this._b = 1; for (const k of K) this.cur[k] = this.tg[k]
   }
   get name() { return CAST[this.id].name }
+  /** Another cut of the same person: Tilly gets a year older in the middle of a step. Step, turn, mode and thing in the hand stay. */
+  become(id) {
+    if (!CAST[id] || id === this.id || id === 'cat' || this.cat) return this
+    const k = this._st && this.S ? spec(id).S / this.S.S : 1; this.id = id; this.S = spec(id); this.headY = this.S.headY; if (this._st) this._st *= k; this._setHang(); this._new = 1
+    this._tip = 0; this._pose(this.tg, this.mode); if (this.mode !== 'dangle') Object.assign(this.cur, this.tg); this._b = 1; return this
+  }
   /** where the seat is when mode is 'sit': offset from the feet to the underside of the thighs */
   get seat() { if (this.cat) return { x: 0, y: 0 }; const S = this.S; return { x: -S.th * .45 * this.facing, y: -(S.sh + S.an + S.th * .12 - 5) } }
   get cruise() { return CAST[this.id].walk }
@@ -320,10 +340,10 @@ export class Puppet {
       const p = (ph + i * .5) % 1; if (p < duty) { const x = A / 2 - A * (p / duty), drop = L - sqrt(max(1, L * L * .996 - x * x)); need = max(need, drop) }
     }
     const flight = run ? (.5 - .5 * cos(ph * 2 * TAU + .4)) * S.hip * .1 : 0
-    const skip = this.id === 'tilly' && !run
+    const skip = run ? 0 : S.skip ?? (this.id === 'tilly' ? 1 : 0)
     o.py = need * (run ? 1.05 : 1) + (S.march ? .2 : .6) + (run ? S.hip * .06 : 0) - (run ? flight : 0)
     let hop = 0
-    if (skip) hop = max(0, sin(ph * 2 * TAU + 2.2)) * 5
+    if (skip) hop = max(0, sin(ph * 2 * TAU + 2.2)) * 5 * skip
     if (S.bounce) o.py += (1 + sin(ph * 2 * TAU)) * 1.1
     for (let i = 0; i < 2; i++) {
       const side = i ? 'F' : 'N', p = (ph + i * .5) % 1; let x, lift = 0, f = 0
@@ -347,17 +367,17 @@ export class Puppet {
   }
   _stand(o, spread, bend = 0) { const S = this.S; o.py = max(o.py, S.hip * .004 + bend); this._leg(o, 'N', o.px + spread, 0, 0); this._leg(o, 'F', o.px - spread, 0, 0) }
   _pose(o, m) {
-    const S = this.S, t = this.t, mt = this.mt, sd = this.seed, id = this.id, L = S.hip
+    const S = this.S, t = this.t, mt = this.mt, sd = this.seed, id = this.id, L = S.hip, kid = isKid(this); if (this.gait && (m === 'walk' || m === 'run' || m === 'idle')) m = this.gait
     for (const k of K) o[k] = 0; o.skY = 1
     const br = sin(t * 1.9 + sd), mv = abs(this.speed) > 4 && m !== 'run'
     o.sp = S.sp0 + br * .012; o.hd = (S.hd0 || 0) - br * .012
     o.aN = .1 + br * .02; o.eN = .28; o.aF = -.12 - br * .02; o.eF = .3
-    const U = id === 'tilly' ? 1.98 : id === 'mayor' ? 2.12 : id === 'baker' ? 1.94 : 2.3
+    const U = kid ? 1.98 : id === 'mayor' ? 2.12 : id === 'baker' ? 1.94 : 2.3
     const spread = id === 'baker' ? 8 : id === 'widow' ? 5 : S.march ? 7 : L * .07 + 2
     // legs first
     if (m === 'walk' || m === 'run' || (mv && FOOTED.has(m))) {
       const run = m === 'run', ph = this._gait(o, run), s = sin(ph * TAU + .5), c2 = sin(ph * 2 * TAU)
-      const sw = run ? .95 : S.march ? .62 : id === 'widow' ? .12 : id === 'tilly' ? .8 : id === 'professor' ? .16 : id === 'mayor' ? .34 : .42
+      const sw = run ? .95 : S.sw ? S.sw : S.march ? .62 : id === 'widow' ? .12 : kid ? .8 : id === 'professor' ? .16 : id === 'mayor' ? .34 : .42
       o.aN = -s * sw + (run ? .15 : .04); o.aF = s * sw + (run ? .15 : 0)
       o.eN = run ? 1.5 : S.march ? .12 : .35 + max(0, -s) * .35; o.eF = run ? 1.5 : S.march ? .12 : .35 + max(0, s) * .35
       o.sp = S.sp0 + (run ? .26 : .035) + c2 * .02; o.hd -= run ? .14 : 0
@@ -368,7 +388,7 @@ export class Puppet {
       if (id === 'fiddler') { o.sp = -.06 + c2 * .05; o.hd = s * .1; o.rot = s * .03 }
       if (id === 'lamplighter') { o.rot = sin(ph * TAU) * .05; o.sp = S.sp0 + .05 + sin(ph * TAU) * .05 }
       if (id === 'constable' && !run) { o.sp = -.1; o.hd = .02 + c2 * .02 }
-      if (id === 'tilly' && !run) { o.sp = .02 + c2 * .05; o.hd = -.06 - c2 * .06 }
+      if (kid && !run) { o.sp = .02 + c2 * .05; o.hd = -.06 - c2 * .06 }
     } else if (FOOTED.has(m)) { o.px = sin(t * .5 + sd) * 1.2; this._stand(o, spread) }
     const glance = this._glance(); if (m === 'idle') o.hd += glance * .22
     if (m === 'idle') {
@@ -377,7 +397,7 @@ export class Puppet {
       if (id === 'widow') { o.aN = .5; o.eN = 1.3; o.aF = .45; o.eF = 1.4 }
       if (id === 'professor') { o.aN = -.5; o.eN = .95; o.aF = -.6; o.eF = 1.05 }
       if (id === 'constable') { o.aN = -.62 + br * .02; o.eN = 1.25; o.aF = -.7; o.eF = 1.3; o.sp -= .02 + br * .015 }
-      if (id === 'tilly') { const w = sin(t * 1.3 + sd); o.rot = w * .025; o.aN = -.25 + w * .12; o.aF = -.32 - w * .12; o.eN = .15; o.eF = .15 }
+      if (kid) { const w = sin(t * 1.3 + sd); o.rot = w * .025; o.aN = -.25 + w * .12; o.aF = -.32 - w * .12; o.eN = .15; o.eF = .15 }
       if (id === 'fiddler') { o.aN = .1; o.eN = .4; o.aF = -.5; o.eF = 1.2; o.px += 2; this._leg(o, 'F', -10, 0, 0); this._leg(o, 'N', 13, 1 + max(0, sin(t * 5)) * 2, -.12 - max(0, sin(t * 5)) * .1) }
       if (id === 'lamplighter') { o.aF = -.2; o.eF = .35 }
     }
@@ -403,9 +423,9 @@ export class Puppet {
       case 'kneel': { const g = sin(t * 1.6 + sd); o.py = S.hip - S.th - 4.5; o.px = 0; o.lN = .06; o.kN = 1.6; o.fN = 2.95; o.lF = 1.5; o.kF = 1.5; o.fF = 0; o.sp = .02 + g * .05; o.hd = -.38 - g * .04; o.aN = 1.15 + g * .12; o.eN = 1.05; o.aF = 1.05 + g * .12; o.eF = 1.15; o.sk = .3; o.skY = .62; break }
       case 'cheer': { const b = abs(sin(t * 5.4 + sd)), a = sin(t * 10.8 + sd); o.hop = b * S.hip * .16; o.py = (1 - b) * S.hip * .1; this._stand(o, spread + 2, o.py); if (b > .5) { o.kN += .3 * b; o.fN = .5 * b; o.fF = .45 * b } o.aN = U + a * .2; o.eN = .42 + a * .16; o.aF = (this.hold === 'violin' ? -1.42 : -U) + a * .2; o.eF = -.25; if (h && LOAD.has(this.hold)) { o.aN = 1.5 + a * .16; o.eN = .12 } o.sp = -.08; o.hd = -.24 + a * .05; o.jaw = .42; break }
       case 'lookup': { o.sp = S.sp0 - .16; o.hd = (S.hd0 || 0) - .5 + sin(t * .7) * .05; o.jaw = .18; if (!h) { o.aN = 1.75; o.eN = 1.95 } o.aF = -.35; o.eF = .5
-        if (id === 'tilly') { const w = sin(t * 1.3 + sd) * .05; if (!h) { o.aN = -.42 + w; o.eN = .1 } o.aF = -.58 - w; o.eF = .1; o.hd -= .1; o.sp += .05 } else if (!h && id === 'baker') { o.aN = .55; o.eN = 1.05 } else if (!h && id === 'constable') { o.aN = 1.12 + br * .03; o.eN = .72; o.aF = -.6; o.eF = .9 } // small arms do not reach over big heads: the chin does the work
+        if (kid) { const w = sin(t * 1.3 + sd) * .05; if (!h) { o.aN = -.42 + w; o.eN = .1 } o.aF = -.58 - w; o.eF = .1; o.hd -= .1; o.sp += .05 } else if (!h && id === 'baker') { o.aN = .55; o.eN = 1.05 } else if (!h && id === 'constable') { o.aN = 1.12 + br * .03; o.eN = .72; o.aF = -.6; o.eF = .9 } // small arms do not reach over big heads: the chin does the work
         if (!mv) this._leg(o, 'F', -spread - 7, 0, .1); break }
-      case 'wave': { const w = sin(t * 8.5); if (h && (LOAD.has(this.hold) || this.hold === 'umbrella')) { o.aN = h[0]; o.eN = h[1]; o.aF = (id === 'widow' ? 2.2 : 1.86) + w * .06; o.eF = .12 + w * .36 } else { if (id === 'tilly' || id === 'baker') { o.aN = 1.74 + w * .1; o.eN = .1 + w * .3; o.rot += w * .018 } else { o.aN = U - .1 + w * .08; o.eN = .55 + w * .5 } o.aF = -.2; o.eF = .4 } o.hd -= .1; o.sp -= .05; o.rot += w * .012; o.jaw = .12; break }
+      case 'wave': { const w = sin(t * 8.5); if (h && (LOAD.has(this.hold) || this.hold === 'umbrella')) { o.aN = h[0]; o.eN = h[1]; o.aF = (id === 'widow' ? 2.2 : 1.86) + w * .06; o.eF = .12 + w * .36 } else { if (kid || id === 'baker') { o.aN = 1.74 + w * .1; o.eN = .1 + w * .3; o.rot += w * .018 } else { o.aN = U - .1 + w * .08; o.eN = .55 + w * .5 } o.aF = -.2; o.eF = .4 } o.hd -= .1; o.sp -= .05; o.rot += w * .012; o.jaw = .12; break }
       case 'talk': { this._talk(o, t + sd * 3, h); break }
       case 'dance': { this._dance(o, t, spread); break }
       case 'carry': { o.aN = 1.15 + br * .03; o.eN = .62; o.aF = 1.05 + br * .03; o.eF = .7; o.sp = S.sp0 - .07; break }
@@ -415,7 +435,10 @@ export class Puppet {
       case 'push': { o.sp = .55 - S.sp0 * .4; o.hd = -.3; o.aN = 1.15; o.eN = .22; o.aF = 1.05; o.eF = .3; if (!mv) { o.px = -4; o.py = S.hip * .1; this._leg(o, 'N', 6, 0, 0); this._leg(o, 'F', -S.hip * .42, 3, .4); } break }
       case 'climb': { const a = this.speed ? this.phase * TAU : t * 4.5, s = sin(a); o.py = S.hip * .12; o.sp = .06; o.hd = -.3; o.aN = 2.25 + s * .4; o.eN = .75 - s * .4; o.aF = 2.25 - s * .4; o.eF = .75 + s * .4; this._leg(o, 'N', 9, S.hip * .16 * (1 + s), 0); this._leg(o, 'F', 9, S.hip * .16 * (1 - s), 0); break }
       case 'dangle': this._dangle(o); break
+      default: MORE.mode[m]?.pose?.(this, o, spread, br, glance)
     }
+    if (S.act) S.act(this, o, m, br)
+    MORE.hold[this.hold]?.arms?.(this, o, m); if (this.also) MORE.also(this, o, m)
     if (this.hold === 'whistle' && m !== 'dangle' && m !== 'fall') { this._reach(o, 'N', 16, -8, 1); o.jaw = .06 }
     const u = max(this._hat, this._tip || 0)
     if (u > .01 && S.hat && this.hold !== 'hat' && m !== 'dangle' && m !== 'fall') this._reach(o, this.hold && this.hold !== 'violin' ? 'F' : 'N', S.hatP[0] + 15 + u * 12, S.hatP[1] + 1 - u * 13, smooth(0, .3, u))
@@ -428,10 +451,17 @@ export class Puppet {
     const a = b - acos(clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1)), e = PI - acos(clamp((A * A + B * B - d * d) / (2 * A * B), -1, 1)), i = 'a' + side, j = 'e' + side
     o[i] = lerp(o[i], a, w); o[j] = lerp(o[j], e, w)
   }
+  // hand to a point in puppet space, weight w; bend 1: the elbow points down and forward, -1: up and back
+  _grab(o, side, X, Y, w = 1, bend = 1) {
+    const S = this.S, c = cos(o.sp), n = sin(o.sp), dx = X - (o.px + S.sho[0] * c - S.sho[1] * n), dy = Y - (-S.hip + o.py + S.sho[0] * n + S.sho[1] * c), A = S.up, B = S.fo + S.fist * .8, d = clamp(hypot(dx, dy), abs(A - B) + 2, (A + B) * .998)
+    let b = atan2(dx, dy); if (b < -1.3) b += TAU
+    const a = b - bend * acos(clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1)) + o.sp, e = bend * (PI - acos(clamp((A * A + B * B - d * d) / (2 * A * B), -1, 1))), i = 'a' + side, j = 'e' + side
+    o[i] = lerp(o[i], a, w); o[j] = lerp(o[j], e, w)
+  }
   _habit(o, spread) {
     const P = 6.4 + hash(this.seed * 5) * 2.4, u = (this.t + this.seed * 1.9) % P, D = 2.1; if (u > D) return
     const e = smooth(0, .28, u) * (1 - smooth(D - .35, D, u)), w = sin(u * 15), S = this.S, to = (k, v) => { o[k] = lerp(o[k], v, e) }, free = !this.hold
-    switch (this.id) {
+    switch (isKid(this) ? 'tilly' : this.id) {
       case 'tilly': { const k = sin(clamp((u - .3) / .5) * PI); this._leg(o, 'N', o.px + spread - 7 * e + 17 * k, 5 * k + 1.5 * e, .3 * e - .5 * k); o.sp -= .07 * k; if (free) { to('aN', -.5); to('aF', -.45) } to('hd', .3); break } // kicks a pebble
       case 'mayor': { const k = max(0, sin(u * 9)) * e; if (this.hold === 'cane') { o.aN += k * .16; o.eN += k * .1 } to('hd', -.32); o.sp -= .05 * e; break } // taps his cane, chin up
       case 'baker': if (free) { to('hd', -.12); this._reach(o, 'N', 25 + w * 1.6, -15 - w * 2, e) } break // twirls the moustache
@@ -440,6 +470,7 @@ export class Puppet {
       case 'constable': { const k = (.5 - .5 * cos(u * 6)) * e; this._leg(o, 'N', o.px + spread, k * 4, k * .42); this._leg(o, 'F', o.px - spread, k * 4, k * .42); o.py -= k * 3.4; this._leg(o, 'N', spread + o.px, k * 4, k * .42); this._leg(o, 'F', o.px - spread, k * 4, k * .42); o.sp -= .05 * k; break } // up on his toes
       case 'fiddler': if (this.hold !== 'hat') this._tip = e * .55; break // tips his hat to nobody
       case 'lamplighter': { const v = (u * 1.4) % 1; to('aF', .95 - v * .35); to('eF', 1.5 - v * .55); to('hd', .14); break } // strokes the beard
+      default: S.habit?.(this, o, u, e, w, to)
     }
   }
   _glance() { const n = floor(this.t / 2.3 + this.seed), u = (this.t / 2.3 + this.seed) % 1, a = hash(n * 31) * 2 - 1, b = hash(n * 31 + 31) * 2 - 1; return lerp(a, b, smooth(.86, 1, u)) }
@@ -472,7 +503,7 @@ export class Puppet {
     const ax = clamp((vx - this._pv.x) / max(dt, .008), -9000, 9000), ay = clamp((vy - this._pv.y) / max(dt, .008), -9000, 9000); this._pv.x = vx; this._pv.y = vy
     const drv = hypot(vx, vy) + hypot(ax, ay) * .04; if (drv > 260) this.calm = max(0, this.calm - dt * 5); this.calm += dt
     const eq = clamp(-vx * .001 - ax * .00011, -1.05, 1.05), up = clamp(vy * .0012 + ay * .00006, -.5, 1)
-    const E = exp(-this.calm / 1.5), t = this.t, S = this.S, child = this.id === 'tilly', kk = E * (child ? 1.1 : this.id === 'mayor' || this.id === 'professor' ? 1 : .8), a = t * (child ? 13 : 10.5)
+    const E = exp(-this.calm / 1.5), t = this.t, S = this.S, child = isKid(this), kk = E * (child ? 1.1 : this.id === 'mayor' || this.id === 'professor' ? 1 : .8), a = t * (child ? 13 : 10.5)
     const lz = 1 - E, q = this._glance(), sw = sin(t * 2.1) * .05 * lz
     const n = max(1, ceil(dt / .008)), h = dt / n, st = (o, tg, k, c) => { o.v += (k * (tg - o.a) - c * o.v) * h; o.a = clamp(o.a + o.v * h, -3.4, 3.4) }
     for (let i = 0; i < n; i++) {
@@ -495,12 +526,15 @@ export class Puppet {
     o.py = 1; const E = exp(-this.calm / 1.5); o.jaw = E * (.25 + .2 * sin(this.t * 9)); o.sk = .06
   }
   update(dt = 1 / 60) {
-    dt = clamp(dt, 0, .12); this.t += dt; this.mt += dt
+    dt = clamp(dt, 0, .12)
+    if (this.S && this.S.pics && this._m && this.mode !== 'dangle' && this.mode !== 'fall') { if ((this._jk = (this._jk || 0) + dt) < .108) return; dt = min(.12, this._jk); this._jk = 0; this._pic = ((this._pic || 0) + 1) % this.S.pics } // cut for eleven pictures and no more
+    this.t += dt; this.mt += dt
     const f = this.facing < 0 ? -1 : 1; this._f = f > 0 ? min(1, this._f + dt * 11) : max(-1, this._f - dt * 11) // about four film pictures for the paper flip
     this._hat += clamp(this.hatOff - this._hat, -dt * 5, dt * 5)
     this._blink -= dt; if (this._blink < -.13) this._blink = 1.4 + hash((this.t * 97) | 0) * 3.4
     if (f !== this._lf) { this._pv.x *= -1; this._lf = f }
     if (this.cat) { this.cat.update(dt); return }
+    if (this.open !== undefined) MORE.brolly(this, dt); if (this._new > 0) this._new = max(0, this._new - dt * 6)
     const S = this.S, m = this.mode
     if (m !== this._m) { this.mt = 0; Object.assign(this.from, this.cur); this._b = this._m === '' ? 1 : 0; if (m === 'dangle') { this._pv.x = this.vel.x * f; this._pv.y = this.vel.y; this._enterDangle() } this._m = m }
     this._setHang()
@@ -518,16 +552,17 @@ export class Puppet {
     const c = this.cur, a = this.from, g = this.tg, w = smooth(0, 1, this._b), air = m === 'dangle'
     for (let i = 0; i < K.length; i++) { const k = K[i]; c[k] = w >= 1 || (air && SIM.has(k)) ? g[k] : lerp(a[k], g[k], w) }
     if (!air) { const n = floor(this.t * 9) + this.seed * 57, e = .016; c.aN += (hash(n) - .5) * e; c.aF += (hash(n + 1e3) - .5) * e; c.hd += (hash(n + 2e3) - .5) * e; c.sp += (hash(n + 3e3) - .5) * e * .4 } // fingers never put a paper arm back exactly
-    this._dangly(dt, m, v, f)
+    this._dangly(dt, m, v, f); MORE.hold[this.hold]?.step?.(this, dt)
   }
   _dangly(dt, m, v, f) { // cloth, hair and beard hang on springs and arrive late
     const s = this.spr, S = this.S, c = this.cur, air = m === 'dangle' || m === 'fall', vx = air ? this.vel.x * f : v * (v > 0 ? 1 : 0), vy = air ? this.vel.y : 0
     const bob = v > 0 ? sin(this.phase * 2 * TAU) * clamp(v / 90, 0, 1.4) : 0, drag = clamp(vx * .0024, -1, 1), lift = clamp(vy * .0016, -.6, 1.1), hopV = m === 'cheer' || m === 'dance' ? sin(this.t * 10.8) * .22 : 0, wind = sin(this.t * 1.1 + this.seed) * .03
     const n = max(1, ceil(dt / .01)), h = dt / n, lean = c.sp + c.rot
+    const stiff = MORE.mode[m]?.cloth?.(this) ?? 1
     const legs = v > 0 && !air ? -clamp((c.lN + c.lF) * .16, -.12, .12) : 0
     for (let i = 0; i < n; i++) {
       s.tail.step(-lean * .75 + drag * .9 + bob * .13 + lift * .8 + hopV + wind, 55, 5, h)
-      s.skirt.step((-lean * .9 + drag * .5 + legs + bob * .06 + hopV * .5 + wind) * (S.skK || .5) * 1.3, 70, 6, h)
+      s.skirt.step((-lean * .9 + drag * .5 + legs + bob * .06 + hopV * .5 + wind) * (S.skK || .5) * 1.3 * stiff, 70, 6, h)
       s.bow.step(-lean * .8 + drag * 1.1 + bob * .3 + lift + hopV + wind * 2, 60, 4, h)
       s.bN.step(drag * -.12 + bob * .3 + lift * 1.1 + hopV * 1.4 - c.hd * .2, 120, 5.5, h); s.bF.step(drag * -.1 - bob * .26 + lift * .9 - hopV * 1.2 - c.hd * .2, 100, 5, h)
       s.beard.step(-(lean + c.hd) * .92 + drag * .7 + bob * .1 + lift * .9 + hopV + wind, 46, 4.2, h)
@@ -539,20 +574,20 @@ export class Puppet {
     const o = opt || {}; this._x = x; this._y = y; this._s = scale
     const alpha = o.alpha === undefined ? 1 : o.alpha; if (alpha <= .003 || scale <= 0) return
     const m = ctx.getTransform(), z = hypot(m.a, m.b) * scale, cat = !!this.cat
-    const wee = this.id === 'tilly' && (!this.hold || this.hold === 'loaf' || this.hold === 'bouquet' || this.hold === 'whistle'), bl = cat ? 80 : wee ? 105 : BOX.l, bt = cat ? 90 : wee ? 165 : BOX.t, bb = cat ? 50 : BOX.b, bw = bl * 2, bh = bt + bb, k = min(z, 1500 / bh), W = ceil(bw * k) + 2, H = ceil(bh * k) + 2
+    const wee = this.id === 'tilly' && (!this.hold || this.hold === 'loaf' || this.hold === 'bouquet' || this.hold === 'whistle') && !this.also, mo = MORE.mode[this.mode], BX = (cat ? mo && mo.catBox : mo && mo.box || (!this.hold && !this.also && this.S.box)) || null, bl = BX ? BX[0] : cat ? 80 : wee ? 105 : max(BOX.l, MORE.hold[this.hold]?.wide?.(this) || 0), bt = BX ? BX[1] : cat ? 90 : wee ? 165 : this.also ? 360 : BOX.t, bb = BX ? BX[2] : cat ? 50 : BOX.b, bw = bl * 2, bh = bt + bb, k = min(z, 1500 / bh), W = ceil(bw * k) + 2, H = ceil(bh * k) + 2
     const g = sheet(W, H), flat = abs(m.b) < 1e-6 && abs(m.c) < 1e-6 && k === z && m.a > 0 && m.d > 0
     // land exactly on device pixels so the cut stays crisp
     const dx = m.a * x + m.e - bl * k, dy = m.d * y + m.f - bt * k, ix = flat ? floor(dx) : 0, iy = flat ? floor(dy) : 0, ox = flat ? dx - ix : 0, oy = flat ? dy - iy : 0
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W + 2, H + 2)
     g.setTransform(k, 0, 0, k, bl * k + ox, bt * k + oy); g.fillStyle = g.strokeStyle = o.ink || '#000'
     if (o.rot) { if (o.pivot === 'hang') { g.translate(this.hang.x, this.hang.y); g.rotate(o.rot); g.translate(-this.hang.x, -this.hang.y) } else g.rotate(o.rot) }
-    const fl = abs(this._f) < .1 ? .1 * (this._f < 0 ? -1 : 1) : this._f; g.scale(fl, 1)
-    const air = this.mode === 'dangle' || this.mode === 'fall' || this.mode === 'climb' || (cat && this.cat.o.long > .02) || this.cur.oy < -1
+    const fl = abs(this._f) < .1 ? .1 * (this._f < 0 ? -1 : 1) : this._f; g.scale(fl, 1); if (this._new > 0) g.scale(1 + this._new * .1, 1 - this._new * .07)
+    const air = !!(mo && mo.air) || this.mode === 'dangle' || this.mode === 'fall' || this.mode === 'climb' || (cat && this.cat.o.long > .02) || this.cur.oy < -1
     if (!air) { g.save(); g.beginPath(); g.rect(-400, -500, 800, 501.8); g.clip() } // paper lies flat on the ground, nothing pokes through it
     if (cat) this.cat.paint(g); else this._paint(g, o)
     if (!air) g.restore()
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * alpha
-    if (flat) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); rim(ctx, W, H, ix, iy, 62 * k); ctx.drawImage(sheetC, 0, 0, W, H, ix, iy, W, H); ctx.restore() }
+    if (flat) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); rim(ctx, W, H, ix, iy, (BX && mo && mo.rim || (MORE.hold[this.hold] && MORE.hold[this.hold].rim) || 62) * k); ctx.drawImage(sheetC, 0, 0, W, H, ix, iy, W, H); ctx.restore() }
     else ctx.drawImage(sheetC, 0, 0, W, H, x - bl * scale, y - bt * scale, W / k * scale, H / k * scale)
     ctx.globalAlpha = ga
   }
@@ -565,24 +600,32 @@ export class Puppet {
   }
   /** world position of a hand ('N' near, 'F' far), as last drawn */
   handAt(side = 'N') { if (this.cat) return { x: this._x || 0, y: (this._y || 0) - 20 }; const h = this._hand(side, []), s = this._s || 1, f = this._f; return { x: (this._x || 0) + h[0] * f * s, y: (this._y || 0) + (h[1] - this.cur.hop) * s } }
+  /** world position of a point given in head space (0,0 = neck, the eye is near 8,-20), as last drawn */
+  headAt(hx = 6, hy = -18) {
+    if (this.cat) return { x: (this._x || 0) + (this.cat.o.hx + hx * .3) * this._f, y: (this._y || 0) + this.cat.o.hy + hy * .3 }
+    const S = this.S, c = this.cur, q = c.sp + c.hd, X = c.px + S.neck[0] * cos(c.sp) - S.neck[1] * sin(c.sp) + hx * cos(q) - hy * sin(q), Y = -S.hip + c.py + S.neck[0] * sin(c.sp) + S.neck[1] * cos(c.sp) + hx * sin(q) + hy * cos(q)
+    const s = this._s || 1, x = X - c.ox, y = Y - c.oy; return { x: (this._x || 0) + (c.ox + x * cos(c.rot) - y * sin(c.rot)) * this._f * s, y: (this._y || 0) + (c.oy + x * sin(c.rot) + y * cos(c.rot) - c.hop) * s }
+  }
   _limb(g, a, e, A, B, la, front) {
     g.save(); g.rotate(-a); if (front) seam(g, A.line)
     g.save(); g.translate(0, la); g.rotate(-e); if (front) { seam(g, B.line); lay(g, B) } else g.fill(B.body, 'evenodd'); g.restore()
     if (front) lay(g, A); else g.fill(A.body, 'evenodd'); g.restore()
   }
   _paint(g, opt) {
+    const hold = this.hold || MORE.mode[this.mode]?.brings || null
     const S = this.S, c = this.cur, s = this.spr, shx = c.shk ? sin(this.t * 61) * .5 * c.shk : 0
-    g.translate(shx, -c.hop)
+    g.translate(shx, -c.hop); if (S.pics && this._pic === 0 && !c.oy) g.translate(-2.4, -1) // the splice between the last picture and the first
     if (c.rot) { const hx = c.ox, hy = c.oy; g.translate(hx, hy); g.rotate(c.rot); g.translate(-hx, -hy) }
     if (c.sq) g.scale(1 + c.sq, 1 - c.sq)
     const px = c.px, py = -S.hip + c.py, hn = this._hn || (this._hn = [0, 0, 0]), hf = this._hfar || (this._hfar = [0, 0, 0]); this._hand('N', hn); this._hand('F', hf)
     const spine = () => { g.translate(px, py); g.rotate(c.sp) }
     // far arm and what it holds
-    if (this.hold) paintHeld(g, this, this.hold, hn, hf, 'back')
+    if (hold) paintHeld(g, this, hold, hn, hf, 'back')
     g.save(); spine(); g.translate(S.sho[0] + 1.5, S.sho[1] + .5); this._limb(g, c.aF, c.eF, S.upper, S.fore, S.up, false); g.restore()
     // cloth behind the legs
     if (S.tail && !S.tailFront) { g.save(); spine(); g.translate(S.tailP[0], S.tailP[1]); { const q = s.tail.a * S.tailK - c.sk * .4 + c.tl; g.rotate(q); g.scale(1, this._fold(S.tail, S.tailP, q, 1, 1)) } g.fill(S.tail.body, 'evenodd'); g.restore() }
     if (S.bow) { g.save(); spine(); g.translate(S.bowP[0], S.bowP[1]); g.rotate(s.bow.a); g.fill(S.bow.body, 'evenodd'); g.restore() }
+    if (this.also) MORE.alsoPaint(g, this, hf); if (S.bits) this._bits(g, spine, 'back')
     this._drawLeg(g, px - S.hipX * .5, py, c.lF, c.kF, c.fF, false); this._drawLeg(g, px + S.hipX * .5, py, c.lN, c.kN, c.fN, true)
     const cloth = S.skirt || (S.tailFront && S.tail)
     if (cloth) {
@@ -595,11 +638,20 @@ export class Puppet {
     g.save(); spine(); if (!S.headFront) seam(g, S.torso.line, 1.9); lay(g, S.torso); g.restore()
     if (cloth && S.over) { const P = S.skirt ? S.skP : S.tailP; g.save(); spine(); g.translate(P[0], P[1]); g.rotate(this._skr); g.scale(this._skw, this._sky); lay(g, cloth); g.restore() }
     if (S.headFront) head()
+    if (S.bits) { this._bits(g, spine, 'front'); this._bits(g, () => { const h = this._hf < 0 ? min(-.12, this._hf) : max(.12, this._hf); spine(); g.translate(S.neck[0], S.neck[1]); g.rotate(c.hd * h - (h < 0 ? c.sp * .8 : 0)); g.scale(h, 1) }, 'nape') }
     // near arm
-    const behind = this.hold && paintHeld(g, this, this.hold, hn, hf, 'mid')
+    if (hold) paintHeld(g, this, hold, hn, hf, 'mid')
     g.save(); spine(); g.translate(S.sho[0], S.sho[1]); this._limb(g, c.aN, c.eN, S.upper, S.fore, S.up, true)
     pin(g, 0, 0, 2.4); g.rotate(-c.aN); g.translate(0, S.up); pin(g, 0, 0, 1.9); g.restore()
-    if (this.hold) paintHeld(g, this, this.hold, hn, hf, 'front')
+    if (S.bits) this._bits(g, spine, 'top')
+    if (hold) paintHeld(g, this, hold, hn, hf, 'front')
+  }
+  // pieces that only some people wear: {at: 'back' | 'front' | 'top' (over the arm) on the body, 'hair' | 'over' | 'nape' (over the back) on the head, c: card, p: [x, y], r: angle, sp: spring, k: how much of it, s: scale, pin}
+  _bits(g, spine, at) {
+    for (const b of this.S.bits) { if (b.at !== at) continue
+      g.save(); if (spine) spine(); g.translate(b.p[0], b.p[1]); if (b.pin) pin(g, 0, 0, 2); g.rotate((b.r || 0) + (b.sp ? this.spr[b.sp].a * (b.k ?? 1) : 0)); if (b.s) g.scale(b.s, b.s)
+      if (at === 'back' || at === 'hair') g.fill(b.c.body, 'evenodd'); else { seam(g, b.c.line, 1.7 / (b.s || 1)); lay(g, b.c) } g.restore()
+      if (b.pin) { g.save(); if (spine) spine(); pin(g, b.p[0], b.p[1], 2); g.restore() } }
   }
   // how much a hanging cloth has to fold so that it does not go through the floor
   _fold(c0, P, r, wide, want) {
@@ -618,11 +670,12 @@ export class Puppet {
     g.save(); spine(); g.translate(S.neck[0], S.neck[1])
     const hf = abs(this._hf) < .12 ? .12 * (this._hf < 0 ? -1 : 1) : this._hf; g.rotate(c.hd * hf - (hf < 0 ? c.sp * .8 : 0)); g.scale(hf, 1)
     if (S.headFront) { seam(g, S.head.line); if (S.beard) { g.save(); g.translate(S.beardP[0], S.beardP[1]); g.rotate(s.beard.a); g.translate(-S.beardP[0], -S.beardP[1]); seam(g, S.beard.line); g.restore() } }
-    if (S.braid) { const [B, C] = S.braids; g.save(); g.translate(C[0], C[1]); g.rotate(-C[2] - s.bF.a * .8); g.scale(.94, .94); g.fill(S.braid.body, 'evenodd'); g.restore(); this._bp = B }
+    if (S.bits) this._bits(g, null, 'hair')
+    if (S.braid) { const [B, C] = S.braids; g.save(); g.translate(C[0], C[1]); g.rotate(-C[2] - s.bF.a * .8); g.scale(.94 * (S.brK || 1), .94 * (S.brK || 1)); g.fill(S.braid.body, 'evenodd'); g.restore(); this._bp = B }
     if (S.hairB) { g.save(); g.rotate(s.plume.a * .12); g.fill(S.hairB.body, 'evenodd'); g.restore() }
     if (S.jaw) { g.save(); g.translate(S.jawP[0], S.jawP[1]); g.rotate(c.jaw); g.translate(-S.jawP[0], -S.jawP[1]); g.fill(S.jaw.body, 'evenodd'); g.restore() }
     lay(g, S.head)
-    if (S.braid) { const B = S.braids[0]; g.save(); g.translate(B[0], B[1]); g.rotate(-B[2] - s.bN.a); seam(g, S.braid.line, 1.7); g.fill(S.braid.body, 'evenodd'); g.restore(); pin(g, B[0] + .6, B[1] + .4, 2) }
+    if (S.braid) { const B = S.braids[0]; g.save(); g.translate(B[0], B[1]); g.rotate(-B[2] - s.bN.a); if (S.brK) g.scale(S.brK, S.brK); seam(g, S.braid.line, 1.7); g.fill(S.braid.body, 'evenodd'); g.restore(); pin(g, B[0] + .6, B[1] + .4, 2) }
     if (S.beard) { g.save(); g.translate(S.beardP[0], S.beardP[1]); g.rotate(s.beard.a); g.translate(-S.beardP[0], -S.beardP[1]); lay(g, S.beard); g.restore() }
     if (S.specs) { seam(g, S.specs.line, 1.2); lay(g, S.specs) }
     // the eye: a black bead swims in the hole
@@ -630,7 +683,8 @@ export class Puppet {
     if (shut) { g.beginPath(); g.ellipse(E[0], E[1], S.bigEye ? 5.4 : 4, S.bigEye ? 3.4 : 3.6, 0, 0, TAU); g.fill(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = .8; g.beginPath(); g.moveTo(E[0] - 3, E[1] + .4); g.quadraticCurveTo(E[0], E[1] + 1.8, E[0] + 3, E[1]); g.stroke(); g.globalCompositeOperation = 'source-over' }
     else { g.beginPath(); g.arc(E[0] + (gl * .5 + .5) * (S.bigEye ? 2 : 1.1), E[1] + ey * (S.bigEye ? 2 : 1), E[2], 0, TAU); g.fill() }
     if (S.plume && this.hold !== 'hat') { const u = max(this._hat, this._tp || 0); g.save(); g.translate(S.plumeP[0] + u * 12, S.plumeP[1] - u * 13); g.rotate(S.plumeP[2] * -1 - s.plume.a + u * .5); g.fill(S.plume.body, 'evenodd'); g.restore() }
-    if (S.hat && this.hold !== 'hat') { const u = max(this._hat, this._tp || 0); g.save(); g.translate(S.hatP[0] + u * 12, S.hatP[1] - u * 13); g.rotate(S.hatP[2] + u * .42); if (u < .3) seam(g, S.hat.line, 1.5); lay(g, S.hat); g.restore() }
+    if (S.hat && this.hold !== 'hat') { const u = max(this._hat, this._tp || 0); g.save(); g.translate(S.hatP[0] + u * 12, S.hatP[1] - u * 13); g.rotate(S.hatP[2] + u * .42); if (this.short && this.id === 'mayor') snip(g, 0); if (u < .3) seam(g, S.hat.line, 1.5); lay(g, S.hat); g.restore() }
+    if (S.bits) this._bits(g, null, 'over')
     g.restore()
   }
 }
@@ -676,7 +730,7 @@ function paintHeld(g, p, name, n, f, layer) {
     const step = m === 'walk' || m === 'run' ? max(0, sin(p.phase * TAU + 2)) * 6 : 0, Y = -len * cos(r) - step - c.hop; put(c0, n[0] - (Y - n[1]) * Math.tan(r), Y, r)
   }
   switch (name) {
-    case 'umbrella': if (back) { const r = -.15 + sw * .4 + (air ? sw * .6 - n[2] * .2 : 0) + c.rot * -.6; put(H.umbrella().pole, n[0], n[1], r); put(H.umbrella().can, n[0], n[1], r) } break
+    case 'umbrella': if (p.open !== undefined && p._op !== 1) { if (back) MORE.hold.umbrella.paint(g, p, n, sw, air); break } if (back) { const r = (S.umb ?? -.15) + sw * .4 + (air ? sw * .6 - n[2] * .2 : 0) + c.rot * -.6; put(H.umbrella().pole, n[0], n[1], r); put(H.umbrella().can, n[0], n[1], r) } break
     case 'parasol': case 'cane': if (mid) { const C = H[name](), len = name === 'cane' ? 72 : 60, drop = -n[1] - (dyn ? 0 : 0); let r = air ? -n[2] * .22 + sw * 1.1 + sin(p.t * 3) * .06 : m === 'dance' && name === 'parasol' ? sw * .9 + .06 : dyn ? -n[2] * .8 + .1 : clamp(-asinSafe((n[0] - (S.hip * .16 + 12)) / len) * .5, -.5, .5); const gap = drop / len; g.save(); g.translate(n[0], n[1]); g.rotate(r); if (!dyn) g.scale(1, clamp(gap / max(.6, cos(r)), .72, 1.25)); seam(g, C.line, 1.5); g.fill(C.body, 'evenodd'); g.restore() } break
     case 'pole': if (mid) staff(H.pole(), 72, dyn ? .25 - (air ? 0 : n[2] * .3) + sw : .035 + c.sp * .1 + sw * .15); break
     case 'broom': if (mid) staff(H.broom(), 74, dyn ? -n[2] * .4 : .1 + sw * .2); break
@@ -693,7 +747,7 @@ function paintHeld(g, p, name, n, f, layer) {
     case 'bouquet': if (mid) put(H.bouquet(), n[0] + 1, n[1] - 9, .3 + sw * .3); break
     case 'lantern': if (front) put(H.lantern(), n[0], n[1] - 1, sw * 1.2 + sin(p.t * 1.7) * .05, 1.4); break
     case 'whistle': if (mid) put(H.whistle(), n[0] + 1, n[1] - 1, 0, 1.2); break
-    case 'hat': if (front) put(S.hat || spec('mayor').hat, n[0] + 4, n[1] + 2, .1 + sw * .3); break
+    case 'hat': if (front && p.short && p.id === 'mayor') { g.save(); g.translate(n[0] + 4, n[1] + 2); g.rotate(.1 + sw * .3); snip(g, 0); seam(g, S.hat.line, 1.6); lay(g, S.hat); g.restore() } else if (front) put(S.hat || spec('mayor').hat, n[0] + 4, n[1] + 2, .1 + sw * .3); break
     case 'telescope': if (mid) { // to the eye
       const r = c.sp + c.hd + (p._ld || 0) * .3, ex = c.px, ey = -S.hip + c.py; const nx = S.neck[0], ny = S.neck[1], X = ex + nx * cos(c.sp) - ny * sin(c.sp), Y = ey + nx * sin(c.sp) + ny * cos(c.sp), q = c.sp + c.hd, ax = S.eye[0] + 20, ay = S.eye[1]
       if (dyn) put(H.telescope(), n[0], n[1], -n[2] + PI / 2); else put(H.telescope(), X + ax * cos(q) - ay * sin(q), Y + ax * sin(q) + ay * cos(q), r)
@@ -704,6 +758,7 @@ function paintHeld(g, p, name, n, f, layer) {
     } else if (back) { g.save(); g.translate(f[0], f[1]); g.rotate(-f[2] * .35 - 1.25 + sw * .4); g.translate(-26, 0); g.fill(H.violin().body, 'evenodd'); g.restore() } else if (mid) put(H.bow(), n[0], n[1], -n[2] + 1.9, 1.3)
       break
     case 'kite': if (mid) { const L = p.kiteLine || 92, a = -.5 + sin(p.t * 1.3) * .1 - sw * .4, kx = n[0] + sin(a) * L, ky = n[1] - cos(a) * L; g.lineWidth = .9; g.beginPath(); g.moveTo(n[0], n[1]); g.quadraticCurveTo(n[0] - 6, n[1] - L * .3, kx, ky + 8); g.stroke(); paintKite(g, kx, ky, .66, -.35 + sin(p.t * 1.7) * .12 + sw * .3, p.t) } break
+    default: MORE.hold[name]?.paint(g, p, n, f, layer, sw, air)
   }
 }
 const asinSafe = x => Math.asin(clamp(x, -1, 1))
@@ -737,8 +792,10 @@ class CatRig {
       case 'cower': case 'shiver': g.arch = .42; g.y = -2 + sin(t * 40) * .3; g.hx = 15; g.hy = -22; g.hd = .1; g.f[0] = 6; g.f[1] = -7; g.f[2] = 9; g.f[3] = -10; g.tail = 2; break
       case 'land': g.y = 9 * exp(-p.mt * 7); break
       case 'cheer': case 'dance': case 'wave': g.rot = -1.05; g.y = -4 - abs(sin(t * 6)) * 5; g.x = -6; g.hx = 3; g.hy = -46; g.f[1] = -5; g.f[3] = -9; g.f[0] = 18 + sin(t * 12) * 4; g.l[0] = 40; g.f[2] = 16 - sin(t * 12) * 4; g.l[2] = 36; break
+      case 'tiptoe': g.rot = .04; g.y = -1; g.arch = .22; g.hy = -24; g.hx = 19; g.hd = -.1; g.tail = .3; break
+      case 'drawer': { const k = 1 - clamp(p.peek ?? 1); g.sit = 1; g.y = 25 + 13 * k; g.hx = 9; g.hy = -38; g.f[0] = 17; g.l[0] = 28; g.f[2] = 4; g.l[2] = 28; g.f[1] = 3; g.f[3] = 0; g.rot = -.62; break }
       case 'climb': g.rot = -1.4; g.y = -8; g.hx = 3; g.hy = -48; for (let i = 0; i < 4; i++) { g.f[i] = 12; g.l[i] = (i % 2 ? 4 : 32) + sin(t * 9 + i * 2) * 6 } break
-      case 'dangle': case 'fall': g.long = 1; break
+      case 'dangle': case 'fall': case 'plank': case 'hung': g.long = 1; break
     }
     const o = this.o, w = smooth(0, 1, this.b)
     for (const k in o) { if (Array.isArray(o[k])) for (let i = 0; i < 4; i++) o[k][i] = lerp(this.from[k][i], g[k][i], w); else o[k] = lerp(this.from[k], g[k], w) }
@@ -765,9 +822,9 @@ class CatRig {
   paint(g) {
     const P = CATP(), o = this.o, p = this.p
     if (o.long > .5) { // a cat held at the scruff is twice as long
-      const hx = 9, hy = -36; g.save(); g.translate(hx, hy); g.rotate(-this.rot.a)
+      const hx = 9, hy = -36, flat = p.mode === 'plank'; g.save(); if (flat) { g.translate(41, -22); g.rotate(PI / 2) } else { g.translate(hx, hy); g.rotate(-this.rot.a) }
       this._tail(g, -2, 33, 0, true)
-      for (const [j, x, y] of [[2, 3, 7], [3, 3, 31], [0, -1, 7], [1, -1, 32]]) { g.save(); g.translate(x, y); g.rotate(-(this.legs[j].a - this.rot.a + (j % 2 ? .1 : .5))); if (j < 2) { seam(g, P.up.line, 1.5) } g.fill(P.up.body); g.translate(0, 8); g.rotate(j % 2 ? .5 : -.4); g.fill(P.lo.body); g.restore() }
+      for (const [j, x, y] of [[2, 3, 7], [3, 3, 31], [0, -1, 7], [1, -1, 32]]) { g.save(); g.translate(x, y); g.rotate(flat ? (j % 2 ? -.08 : -2.85) : -(this.legs[j].a - this.rot.a + (j % 2 ? .1 : .5))); if (j < 2) { seam(g, P.up.line, 1.5) } g.fill(P.up.body); g.translate(0, 8); g.rotate(j % 2 ? .5 : -.4); g.fill(P.lo.body); g.restore() }
       g.fill(P.long.body, 'evenodd'); g.translate(1, 0); g.rotate(p.look ? 0 : p._glance() * .3); this._face(g, P, 1); g.restore(); return
     }
     g.save(); g.translate(o.x, o.y)
@@ -828,7 +885,7 @@ const PR = {
   signP: lazy(() => card('-3,0 -2.6,-52 -40,-50 -42,-86 42,-89 40,-53 2.8,-52 3.4,0')),
 }
 function signLines(g, str, x, y, w, h, color) {
-  const L = str.split('\n'), T = lettering.text, M = lettering.measure; g.save(); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'
+  const L = tr(str).split('\n'), T = lettering.text, M = lettering.measure; g.save(); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'
   let fs = min(20, h / L.length * .94); const font = () => { g.font = '700 ' + fs + 'px "Futura","Gill Sans",sans-serif' }; font()
   const wide = max(...L.map(l => T && M ? M(l, fs) : g.measureText(l).width)); if (wide > w) { fs *= w / wide; font() }
   L.forEach((l, i) => { const Y = y + (i - (L.length - 1) / 2) * fs * 1.12; if (T) T(g, l, x, Y + fs * lettering.shift, fs, { align: 'center', color, wobble: .5 }); else g.fillText(l, x, Y + fs * .04) }); g.restore()
@@ -843,7 +900,7 @@ function paintKite(g, x, y, s, rot, t) {
 }
 /** All props are drawn straight onto ctx in pure black (opt.ink). Things that stand have their origin at the ground, things that fly in their middle. */
 export function drawProp(ctx, name, x, y, s = 1, opt) {
-  if (ctx._under && RIMMED.has(name) && !opt?.ink) { const m = ctx.getTransform(), R = 110 * s * hypot(m.a, m.b), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f; if (over(ctx, X - R, Y - R * 1.2, R * 2, R * 1.4)) { ctx.save(); ctx.globalCompositeOperation = 'lighten'; for (const [u, v] of [[-1.7, 0], [1.7, 0], [0, -1.7]]) drawProp(ctx, name, x + u, y + v, s, { ...opt, ink: RIM }); ctx.restore() } }
+  if (ctx._under && (RIMMED.has(name) || MORE.prop[name]?.rim) && !opt?.ink) { const m = ctx.getTransform(), R = 110 * s * hypot(m.a, m.b), X = m.a * x + m.c * y + m.e, Y = m.b * x + m.d * y + m.f; if (over(ctx, X - R, Y - R * 1.2, R * 2, R * 1.4)) { ctx.save(); ctx.globalCompositeOperation = 'lighten'; for (const [u, v] of [[-1.7, 0], [1.7, 0], [0, -1.7]]) drawProp(ctx, name, x + u, y + v, s, { ...opt, ink: RIM, thread: true }); ctx.restore() } }
   const o = opt || {}, t = o.t || 0, g = ctx, fl = o.flip === true || o.flip === -1 ? -1 : 1, eo = 'evenodd'
   g.save(); g.translate(x, y); g.scale(s * fl, s); if (o.rot && name !== 'cannon' && name !== 'telescope') g.rotate(o.rot); if (o.alpha !== undefined) g.globalAlpha *= o.alpha
   g.fillStyle = g.strokeStyle = o.ink || '#000'
@@ -857,7 +914,7 @@ export function drawProp(ctx, name, x, y, s = 1, opt) {
     case 'violin': g.fill(H.violin().body, eo); break
     case 'basket': g.fill(PR.basket().body, eo); if (o.full) { g.save(); g.translate(-6, -36); g.rotate(-.5); g.fill(H.loaf().body, eo); g.restore() } break
     case 'cart': g.fill(PR.cart().body, eo); g.save(); g.translate(-8, -24); g.scale(.7, .7); g.rotate(o.roll || 0); g.fill(PR.wheel().body, eo); g.restore(); break
-    case 'umbrella': { const u = H.umbrella(); g.fill(u.pole.body, eo); g.fill(u.can.body, eo); break }
+    case 'umbrella': { const u = H.umbrella(); if (o.open !== undefined && o.open !== 1) { MORE.hold.umbrella.prop(g, o.open); break } g.fill(u.pole.body, eo); g.fill(u.can.body, eo); break }
     case 'tophat': g.fill(spec('mayor').hat.body, eo); break
     case 'ladder': g.translate(0, -84); g.fill(H.ladder().body, eo); break
     case 'net': { // a landing net on a long stick, origin at the grip
@@ -881,7 +938,9 @@ export function drawProp(ctx, name, x, y, s = 1, opt) {
     case 'telescope': g.fill(PR.tripod().body, eo); g.save(); g.translate(0, -104); g.rotate(o.rot === undefined ? -.5 : o.rot); g.fill(PR.tube().body, eo); g.restore(); break
     case 'bucket': g.lineWidth = 1.6; g.beginPath(); g.ellipse(0, -32, 14.6, 17, 0, PI, TAU); g.stroke(); g.fill(PR.bucket().body, eo); break
     case 'trunk': g.fill(PR.trunk().body, eo); break
-    default: g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fill()
+    case 'shorthat': snip(g, 0); g.fill(spec('mayor').hat.body, eo); break
+    case 'hattop': g.translate(0, 30); snip(g, 1); g.fill(spec('mayor').hat.body, eo); break   // the half that fell off, origin = middle of the cut
+    default: if (MORE.prop[name]) { MORE.prop[name].draw(g, o, t, s, fl); break } g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fill()
   }
   g.restore()
 }
@@ -903,7 +962,7 @@ const BUST = lazy(() => ({
   cat: { sh: card('-17,2 -19,-9s -12,-23s 0,-27s 12,-23s 19,-9s 17,2', slit(-6, -5, 6, -5, 1.3), slit(-7, -11, 7, -11, 1.3)), ny: -22, hd: card('-10,4 -15,-3s -15,-12s -13,-17 -16,-31 -6,-21 6,-21 16,-31 13,-17 15,-12s 15,-3s 10,4 0,6s', slit(-13, -26, -10, -19, 1.2), slit(13, -26, 10, -19, 1.2)), arm: 0, ps: 1.3 },
 }))
 export const BUSTS = ['tilly', 'mayor', 'baker', 'widow', 'professor', 'constable', 'fiddler', 'lamplighter', 'cat']
-/** Someone in a cinema seat from behind. y = bottom edge. lean -1..1, turn -1 (looks left) .. 1 (looks right), cheer 0..1, clap 0..1, wave 0..1 (one hand), talk 0..1 */
+/** Someone in a cinema seat from behind. y = bottom edge. lean -1..1, turn -1 (looks left) .. 1 (looks right), cheer 0..1, clap 0..1, wave 0..1 (one hand), talk 0..1, short: the Mayor's hat after the scissors */
 export function drawBust(ctx, id, x, y, s = 1, opt) {
   const o = opt || {}, B = BUST()[id] || BUST().tilly, t = o.t || 0, seed = BUSTS.indexOf(id) * 1.7, lean = clamp(o.lean || 0, -1, 1), cheer = clamp(o.cheer || 0), wave = clamp(o.wave || 0), clap = clamp(o.clap || 0), turn = clamp(o.turn || 0, -1, 1), g = ctx
   g.save(); g.fillStyle = g.strokeStyle = o.ink || '#000'; if (o.alpha !== undefined) g.globalAlpha *= o.alpha; g.translate(x, y); g.scale(s, s)
@@ -922,7 +981,7 @@ export function drawBust(ctx, id, x, y, s = 1, opt) {
     if (B.extra === 'braids') for (let k = -1; k < 2; k += 2) { g.save(); g.translate(k * 16, -15); g.scale(k, 1); g.rotate(-.42 + sin(t * 1.4 + k) * .04 - cheer * sin(t * 14) * .3); g.scale(-1, 1); g.fill(spec('tilly').braid.body, 'evenodd'); g.restore() }
     if (B.extra === 'plume') { g.save(); g.translate(2, -33); g.rotate(1.0 + br * .04); g.scale(1.1, 1.1); g.fill(spec('widow').plume.body, 'evenodd'); g.restore() }
     if (B.extra === 'feather') { g.save(); g.translate(12, -27); g.scale(-1, 1); g.rotate(.1 + br * .04); g.scale(1.1, 1.1); g.fill(spec('fiddler').plume.body, 'evenodd'); g.restore() }
-    if (B.stache) g.fill(B.stache.body); g.fill(B.hd.body, 'evenodd'); if (B.hat) g.fill(B.hat.body, 'evenodd')
+    if (B.stache) g.fill(B.stache.body); g.fill(B.hd.body, 'evenodd'); if (B.hat) { if (o.short && id === 'mayor') snip(g, 0, SNIPB); g.fill(B.hat.body, 'evenodd') }
   } else { // turned to the neighbour: the profile is cut out of the light
     const k = lerp(.62, 1, smooth(.34, .75, at)) * B.ps; g.scale(side * k, B.ps)
     if (id === 'cat') { const P = CATP(); g.translate(0, -3); g.fill(P.head.body, 'evenodd'); g.beginPath(); g.ellipse(5.8, -6.6, .8, 2.2, 0, 0, TAU); g.ellipse(-1, -6.8, .7, 2, 0, 0, TAU); g.fill() } else bustHead(g, id, t, o, cheer)
@@ -939,9 +998,17 @@ function bustHead(g, id, t, o, cheer) {
   if (S.specs) g.fill(S.specs.body, eo)
   g.beginPath(); g.arc(S.eye[0] + 1, S.eye[1], S.eye[2], 0, TAU); g.fill()
   if (S.plume) { g.save(); g.translate(S.plumeP[0], S.plumeP[1]); g.rotate(-S.plumeP[2]); g.fill(S.plume.body, eo); g.restore() }
-  if (S.hat) { g.save(); g.translate(S.hatP[0], S.hatP[1]); g.rotate(S.hatP[2]); g.fill(S.hat.body, eo); g.restore() }
+  if (S.hat) { g.save(); g.translate(S.hatP[0], S.hatP[1]); g.rotate(S.hatP[2]); if (o.short && id === 'mayor') snip(g, 0); g.fill(S.hat.body, eo); g.restore() }
 }
-/** Builds every piece now, so that the first picture does not stutter. */
-export function warmPuppets() { for (const id in SPEC) spec(id); CATP(); BUST(); for (const k in PR) PR[k](); for (const k in H) H[k]() }
+/** Builds every piece now, so that the first picture does not stutter. With a list of ids only these people, for example warmPuppets(AGES) under a title card. */
+const NINE = Object.keys(SPEC)
+export function warmPuppets(ids) { if (ids) { for (const id of ids) if (SPEC[id]) spec(id); return } for (const id of NINE) spec(id); CATP(); BUST(); for (const k in PR) PR[k](); for (const k in H) H[k]() }
 export const MODES = ['idle', 'walk', 'run', 'sit', 'dangle', 'fall', 'land', 'cower', 'kneel', 'cheer', 'lookup', 'wave', 'talk', 'dance', 'carry', 'point', 'play', 'push', 'shiver', 'sleep', 'climb']
 export const HOLDS = ['umbrella', 'kite', 'loaf', 'lantern', 'violin', 'cane', 'broom', 'fork', 'flag', 'telescope', 'sign', 'ladder', 'bouquet', 'whistle', 'hat', 'parasol', 'pole']
+/** The scissors for other files. seed(n) before cutting makes the same edges every time. */
+export const KIT = { card, facets, limb, dot, ring, dia, tri, slit, bar, row, star5, heart, eyeAt, HANDS, lazy, seed: n => { cutSeed = n }, back: v => { bare = v }, spec, seam, lay, pin, lettering, held: H, props: PR, paintKite, CAST, MORE, FOOTED, isKid, Puppet, drawProp }
+/** More modes, things to hold and things to draw. mode: {pose(p, o, spread, br, glance), footed, box, air}, hold: {arms(p, o, m), step(p, dt), paint(g, p, n, f, layer, sway, air), rim}, prop: {draw(g, o, t, s, flip), rim} */
+export function addMode(name, m) { MORE.mode[name] = m; if (m.footed) FOOTED.add(name); if (!MODES.includes(name)) MODES.push(name) }
+export function addHold(name, h) { MORE.hold[name] = h; if (!HOLDS.includes(name)) HOLDS.push(name) }
+export function addProp(name, p) { MORE.prop[name] = p; if (!PROPS.includes(name)) PROPS.push(name) }
+partTwo(KIT, { addCast, addMode, addHold, addProp })

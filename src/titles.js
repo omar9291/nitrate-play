@@ -1,6 +1,8 @@
-// NITRATE lettering: an own alphabet cut from paper, a chalk hand, title cards, pose icons, the poster, the credits.
+// NITRATE lettering: an own alphabet cut from paper, a chalk hand, title cards, pose icons, the poster, the credits,
+// labels and pencil notes, the burnt title, the menu of the intermission.
 // size = height of a capital letter in px, y = baseline. Lower case is set in small capitals ('cut') or in real lower case ('hand').
 import { FW, FH, FILM_FPS, clamp, lerp, rnd, hash, TAU } from './const.js'
+import { DE, tr } from './lang.js'
 import { Hand } from './hand.js'
 import * as PUP from './puppets.js'
 
@@ -86,12 +88,14 @@ for (const ch in G) make(ch, G[ch].split('|').map(s => ({ hole: s[0] === '!', p:
 for (const b in DOTS) { const [x1, x2] = DOTS[b], d = x => ({ hole: false, p: [[x, -26], [x + 11, -34], [x + 21, -23], [x + 9, -11]] })
   make({ A: 'Ä', O: 'Ö', U: 'Ü' }[b], [...GL[b].c, d(x1), d(x2)]) }
 
+make('\u201e', GL['\u201d'].c.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, y + 80]) })))   // German speech begins at the foot of the line
+
 const SC = .76 // small capitals
 const punct = /[^A-Za-z0-9ÄÖÜäöü]/
 // typographer's quotes, no em dashes, no accents we do not own
-const tidy = s => String(s).replace(/\u2014/g, '\u2013').replace(/\.\.\./g, '\u2026').replace(/ß/g, 'ss')
+const tidy = (s, opt) => String(tr(s)).replace(/\u2014/g, '\u2013').replace(/\.\.\./g, '\u2026').replace(/ß/g, opt?.font === 'hand' ? 'ß' : 'ss')
   .replace(/(^|[\s(\u2013-])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\u201c])'(?=\S)/g, '$1\u2018').replace(/'/g, '\u2019')
-  .replace(/[À-ÿ]/g, c => /[äöüÄÖÜ]/.test(c) ? c : c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+  .replace(/[À-ÿ]/g, c => /[äöüÄÖÜß]/.test(c) ? c : c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
 const kc = new Map()
 // optical kerning: every pair is pushed together until the white between the two edges is the same everywhere
 function kern(a, sa, b, sb) {
@@ -106,7 +110,7 @@ function kern(a, sa, b, sb) {
   // never closer than 8 units anywhere, looking one band up and down as well
   let min = 1e3; for (let i = 0; i < BANDS; i++) if (ra[i] !== null) for (let j = Math.max(0, i - 1); j <= Math.min(BANDS - 1, i + 1); j++) if (lb[j] !== null) min = Math.min(min, wa - ra[i] + lb[j])
   if (min < 900) d = Math.max(d, (/[.,]/.test(b) ? 17 : 10) - min)   // a full stop under the arm of a T must not grow onto its stem
-  if (/[\u201d\u2019]/.test(b) && /[.,]/.test(a)) d = Math.max(d, -9)
+  if (/[\u201c\u201d\u2019]/.test(b) && /[.,]/.test(a)) d = Math.max(d, -9)
   d = clamp(d, -40, 16); kc.set(key, d); return d
 }
 
@@ -119,7 +123,7 @@ g: '~45,50 30,39 12,48 7,68 16,87 32,86 45,70|~47,41 47,90 42,118 26,128 8,120',
 k: '10,-2 9,99|41,42 11,71|20,64 43,99', l: '~10,-2 9,80 14,98 24,96', m: '8,42 8,99|~8,63 20,42 32,44 35,60 35,99|~35,63 48,42 60,44 64,60 65,99', n: '8,42 8,99|~8,65 22,42 36,42 42,58 43,99',
 o: '~28,38 10,48 5,70 14,94 30,99 46,88 49,66 42,46 27,38', p: '9,42 8,130|~9,61 22,42 40,44 47,66 38,90 22,98 9,88', q: '~45,50 30,39 12,48 6,70 14,92 30,95 45,79|47,42 46,130 57,118',
 r: '8,42 8,99|~8,68 18,46 32,40 41,47', s: '~41,48 26,38 11,44 13,60 30,69 41,82 32,98 16,99 3,90', t: '~19,10 17,84 26,99 39,94|3,42 37,39', u: '~8,42 7,80 16,98 30,96 43,74|44,42 44,82 51,99',
-v: '5,42 23,99 43,40', w: '4,42 17,99 32,54 47,99 63,40', x: '6,42 43,99|43,40 4,99', y: '6,42 25,86|~45,40 27,92 14,124 0,126', z: '6,43 41,41 5,98 45,96',
+v: '5,42 23,99 43,40', w: '4,42 17,99 32,54 47,99 63,40', x: '6,42 43,99|43,40 4,99', y: '6,42 25,86|~45,40 27,92 14,124 0,126', z: '6,43 41,41 5,98 45,96', ß: '~9,99 8,40 12,8 26,-2 38,10 34,30 24,42|~24,42 40,54 46,76 36,96 20,98',
 A: '3,100 32,0 60,100|14,66 50,63', B: '8,2 8,99|~8,3 34,0 48,14 42,36 12,46|~12,46 46,52 55,74 42,96 8,99', C: '~59,17 42,0 20,6 6,36 8,74 26,98 48,97 63,83', D: '8,2 8,99|~8,2 36,4 59,28 59,66 38,94 8,99',
 E: '52,2 9,3 8,98 55,97|9,48 44,46', F: '53,1 9,3 8,100|9,48 43,46', G: '~59,17 42,0 20,6 6,36 8,74 26,98 46,97 60,80|40,58 62,56 61,100', H: '8,0 7,100|55,0 55,100|8,50 55,47', I: '10,0 9,100', J: '~37,0 38,70 28,97 12,96 3,80',
 K: '8,0 8,100|51,0 9,57|22,45 56,100', L: '9,0 8,98 50,96', M: '5,100 13,0 38,62 63,0 72,100', N: '7,100 8,2 55,98 56,0', O: '~34,0 12,12 4,46 10,84 30,100 52,92 64,60 58,18 33,0', P: '8,0 8,100|~8,3 36,0 51,18 44,44 10,54',
@@ -165,13 +169,14 @@ function build(str, font, tr, wob, seed) {
     const rot = (r() - .5) * .062 * wob, sc = l.s * (1 + (r() - .5) * .055 * wob), dy = (r() - .5) * 4.4 * wob, ca = Math.cos(rot + tilt) * sc, sa = Math.sin(rot + tilt) * sc
     const cx = l.x + l.w / 2, gw = l.w / l.s / 2, J = (font === 'hand' ? 3 : 2.1) * wob
     const T = ([x, y]) => { const px = x - gw + (r() - .5) * J, py = y - 100 + (r() - .5) * J; return [cx + px * ca - py * sa, dy + px * sa + py * ca] }
+    l.P = []
     if (font === 'hand') {
       for (const s of HD[l.ch].st) { const p = s.p.map(T)
         big.moveTo(p[0][0] - p[0][1] * .1, p[0][1]); const q = p.map(([x, y]) => [x - y * .1, y])
         if (s.smooth) { for (let i = 1; i < q.length - 1; i++) { const last = i === q.length - 2, e = last ? q[i + 1] : [(q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2]; big.quadraticCurveTo(q[i][0], q[i][1], e[0], e[1]) } if (q.length === 2) big.lineTo(q[1][0], q[1][1]) }
         else for (let i = 1; i < q.length; i++) big.lineTo(q[i][0], q[i][1]) }
     } else { const P = l.s < 1 && !punct.test(l.ch) ? small : big
-      for (const { p } of GL[l.ch].c) { p.forEach((q, i) => { const [x, y] = T(q); i ? P.lineTo(x, y) : P.moveTo(x, y) }); P.closePath() } }
+      for (const { p } of GL[l.ch].c) { const c = p.map(T); c.forEach(([x, y], i) => { i ? P.lineTo(x, y) : P.moveTo(x, y) }); P.closePath(); l.P.push(c) } }
   }
   return lines.set(key, { big, small, w, out })
 }
@@ -179,18 +184,18 @@ const fontOf = o => o.font === 'hand' ? 'hand' : 'cut'
 
 /** Width in px of one line. */
 export function measure(str, size, opt = {}) {
-  const f = fontOf(opt), tr = trackU(opt, size), s = tidy(str), k = f + tr.toFixed(2) + s; let w = widths.get(k)
+  const f = fontOf(opt), tr = trackU(opt, size), s = tidy(str, opt), k = f + tr.toFixed(2) + s; let w = widths.get(k)
   if (w === undefined) w = widths.set(k, Math.max(...s.split('\n').map(l => place(l, f, tr).w))) && widths.get(k)
   return (w || 0) * size / 100
 }
-const WEAK = /^(a|an|the|in|of|to|and|or|at|on|by|for|with|its|his|her|my|your|is|was|that|not|no|so|as|if|but)$/i, NAME = /^(mr\.?|frau|herr|mayor|professor|constable|old|reel)$/i
+const WEAK = DE ? /^(ein|eine|einen|einem|einer|der|die|das|den|dem|des|in|im|an|am|zu|zum|zur|und|oder|auf|für|mit|von|vom|ist|war|nicht|kein|keine|so|als|wenn|dass|aber|ich|du|er|sie|es|mein|dein|deine|bei|aus|nach|um|wie|wo|was)$/i : /^(a|an|the|in|of|to|and|or|at|on|by|for|with|its|his|her|my|your|is|was|that|not|no|so|as|if|but)$/i, NAME = DE ? /^(herr|frau|reihe|der|die|das|den|dem)$/i : /^(mr\.?|frau|herr|mayor|professor|constable|old|reel)$/i
 const wraps = lru(300)
 // the best way to break words into n lines: even lengths, breaks after commas and stops, never after a small word
 function breaks(words, n, size, maxW, opt) {
   const sp = measure('n n', size, opt) - measure('nn', size, opt), w = words.map(x => measure(x, size, opt)), N = words.length, sum = [0]; w.forEach((x, i) => sum.push(sum[i] + x + sp))
   const len = (i, j) => sum[j] - sum[i] - sp, goal = (sum[N] - sp * n) / n, best = Array.from({ length: n + 1 }, () => Array(N + 1).fill(Infinity)), from = best.map(() => []); best[0][0] = 0
   for (let k = 1; k <= n; k++) for (let j = k; j <= N; j++) for (let i = k - 1; i < j; i++) { if (best[k - 1][i] === Infinity) continue; const l = len(i, j); if (l > maxW * .995 && j - i > 1) continue
-    const last = words[j - 1]; let c = ((l - goal) / goal) ** 2; if (j < N) c += /[.!?\u2026][\u201d]?$/.test(last) ? -.36 : /[,;:\u2013]$/.test(last) ? -.12 : NAME.test(last) ? .6 : WEAK.test(last) ? .11 : 0; else if (k > 1 && l < goal * .45) c += .2
+    const last = words[j - 1]; let c = ((l - goal) / goal) ** 2; if (j < N) c += /[.!?\u2026][\u201c\u201d]?$/.test(last) ? -.36 : /[,;:\u2013]$/.test(last) ? -.12 : NAME.test(last) ? .6 : WEAK.test(last) ? .11 : 0; else if (k > 1 && l < goal * .45) c += .2
     if (best[k - 1][i] + c < best[k][j]) { best[k][j] = best[k - 1][i] + c; from[k][j] = i } }
   if (best[n][N] === Infinity) return null; const L = []; for (let k = n, j = N; k > 0; k--) { const i = from[k][j]; L.unshift(words.slice(i, j).join(' ')); j = i } return { L, cost: best[n][N] / n }
 }
@@ -198,7 +203,7 @@ function breaks(words, n, size, maxW, opt) {
 export function wrap(str, size, maxW, opt = {}) {
   const key = [str, size.toFixed(1), maxW | 0, opt.track || 0, opt.font || '', opt.balance].join('|'), hit = wraps.get(key); if (hit) return hit
   const all = []; all.cost = 0
-  for (const para of tidy(str).split('\n')) {
+  for (const para of tidy(str, opt).split('\n')) {
     const words = para.split(/\s+/).filter(Boolean); if (!words.length) { all.push(''); continue }
     const L = []; let cur = ''; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && measure(t, size, opt) > maxW) { L.push(cur); cur = w } else cur = t } L.push(cur)
     const b = L.length > 1 && opt.balance !== false && words.length < 90 ? breaks(words, L.length, size, maxW, opt) || breaks(words, L.length + 1, size, maxW, opt) : null
@@ -208,7 +213,7 @@ export function wrap(str, size, maxW, opt = {}) {
 }
 /** Paints text, returns the width. opt: align, color, track (share of size, or px when >= 1), wobble 0..3, seed, font, alpha, leading, weight. */
 export function text(ctx, str, x, y, size, opt = {}) {
-  const f = fontOf(opt), tr = trackU(opt, size), al = opt.align || 'left', wob = opt.wobble ?? 1, seed = opt.seed ?? 1, k = size / 100, L = tidy(str).split('\n'); let W = 0
+  const f = fontOf(opt), tr = trackU(opt, size), al = opt.align || 'left', wob = opt.wobble ?? 1, seed = opt.seed ?? 1, k = size / 100, L = tidy(str, opt).split('\n'); let W = 0
   ctx.save(); ctx.fillStyle = ctx.strokeStyle = opt.color || '#fff'; if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha
   ctx.lineJoin = f === 'hand' ? 'round' : 'miter'; ctx.miterLimit = 3; ctx.lineCap = 'round'
   L.forEach((s, i) => { if (!s) return
@@ -295,7 +300,7 @@ const shadows = new Map()
 export function handShadow(pose = 'open') {
   let R = shadows.get(pose); if (R !== undefined) return R
   try {
-    const h = new Hand(); h.setPose(pose); h.setTarget(600, 470); h.setDepth(0); h.raise(); for (let i = 0; i < 240; i++) h.update(1 / 60)
+    const h = new Hand(); h.setPose(pose); if (pose === 'scissors' && h.pose !== pose) return null; h.setTarget(600, 470); h.setDepth(0); h.raise(); for (let i = 0; i < 240; i++) h.update(1 / 60)
     const b = h.box, loops = trace((x, y) => h.sdf(x, y), b[0] - 12, b[1] - 12, b[2] + 12, Math.min(b[3], 1300) + 12, 3.5).sort((a, b) => b.length - a.length)
     const S = 330 * (h.scale || 1), u = 100 / S, top = Math.min(...loops[0].map(q => q[1])), by = pose === 'open' ? top + S : h.palm.y, xs = loops[0].filter(q => q[1] < by).map(q => q[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), cx = pose === 'open' ? (x0 + x1) / 2 : h.palm.x, path = new Path2D()
     loops.forEach((L, i) => { if (i && L.length < 16) return; cut(L, 1.9).forEach(([x, y], n) => { const X = (x - cx) * u, Y = (y - by) * u; n ? path.lineTo(X, Y) : path.moveTo(X, Y) }); path.closePath() })
@@ -350,16 +355,23 @@ function fit(str, maxW, maxH, hi, lo, lead, opt = {}) {
     first ||= z; if (z < first * .78) break; const score = L.cost + (1 - z / first) * .26 + L.length * .015; if (!best || score < best.score) best = { score, size: z, lines: L, lead, h } }
   return best }
 const words = s => s.trim().split(/\s+/).length
+// the same letters as text() paints, one by one as contours: [{ch, word, line, P, x, y, w, h, sw}]. word counts through the line, sw = width of the outline
+function contours(l, x, y, size, opt, line) {
+  const tr = trackU(opt, size), b = build(l, 'cut', tr, opt.wobble ?? 1, opt.seed ?? 1), k = size / 100, out = []; let n = 0, i = 0, gap = true
+  for (const c of l) { if (!GL[c.toUpperCase()]) { gap = true; continue } if (gap && i) n++; gap = false; const o = b.out[i++], low = o.s < 1 && !punct.test(o.ch); out.push({ ch: o.ch, word: n, line, P: o.P.map(q => q.map(([a, d]) => [x + a * k, y + d * k])), x: x + o.x * k, y, w: o.w * k, h: size * o.s, sw: Math.max(low ? 3.4 : 0, opt.weight || 0) * k }) }
+  return out }
 function setBlock(C, f, cx, cy, opt = {}) {
   const c = C.ctx, y0 = cy - f.h / 2 + f.size
-  f.lines.forEach((l, i) => { const y = y0 + i * f.size * f.lead, w = measure(l, f.size, opt), x = cx - w / 2 + (opt.hang && i === 0 && /^[\u201c\u2018]/.test(l) ? -f.size * .22 : 0)
-    text(c, l, x, y, f.size, { ...opt, seed: (opt.seed || 1) + i * 3 }); for (const o of place(l, 'cut', trackU(opt, f.size)).out) C.cov.push([x + o.x * f.size / 100, y, o.w * f.size / 100, f.size, Math.min(f.lead - .06, /[ÄÖÜ]/.test(o.ch) ? 1.42 : 1.09)]) })
+  f.lines.forEach((l, i) => { const y = y0 + i * f.size * f.lead, w = measure(l, f.size, opt), x = cx - w / 2 + (opt.hang && i === 0 && /^[\u201c\u201e\u2018]/.test(l) ? -f.size * .22 : 0)
+    if (C.parts) C.parts.push(...contours(l, x, y, f.size, { ...opt, seed: (opt.seed || 1) + i * 3 }, C.line = (C.line ?? -1) + 1)); else text(c, l, x, y, f.size, { ...opt, seed: (opt.seed || 1) + i * 3 }); for (const o of place(l, 'cut', trackU(opt, f.size)).out) C.cov.push([x + o.x * f.size / 100, y, o.w * f.size / 100, f.size, Math.min(f.lead - .06, /[ÄÖÜ]/.test(o.ch) ? 1.42 : 1.09)]) })
   return { top: y0 - f.size, bottom: y0 - f.size + f.h, w: Math.max(...f.lines.map(l => measure(l, f.size, opt))) }
 }
-const FIGURE = { open: [4, 74, 2.3], flat: [32, -56, 2.1], wolf: [32, -52, 2.15], bird: [46, -52, 1.5], rabbit: [10, -20, 1.9], point: [10, 10, 1.9] }
+const FIGURE = { open: [4, 74, 2.3], flat: [32, -56, 2.1], wolf: [32, -52, 2.15], bird: [46, -52, 1.5], rabbit: [10, -20, 1.9], point: [10, 10, 1.9], scissors: [52, 18, 1.9] }
 const WALKER = shape('-2,-44 5,-46 9,-39 6,-33 10,-23 17,-19 14,-15 8,-18 13,-7 7,-7 2,-16 -5,-7 -11,-8 -3,-20 -5,-24 -11,-19 -14,-22 -5,-32')
 // the lamp of every reel shows another shadow. Without a reel number: the town, nobody knows about the hand yet
 const figureFor = sub => { const m = /reel\s+(one|two|three|four|five|[1-5])/i.exec(sub || ''); return m ? { one: 'open', two: 'flat', three: 'wolf', four: 'bird', five: 'open', 1: 'open', 2: 'flat', 3: 'wolf', 4: 'bird', 5: 'open' }[m[1].toLowerCase()] : 'town' }
+const BURNT = { y: 616, size: 80, edge: 686 }   // the last line of the burnt card, its height, and where the paper ends
+const lean = (c, [b, a]) => { c.translate(600, 450); c.transform(1, b, a, 1, 0, 0); c.translate(-600, -450) }   // the angry words stand slanted
 const STYLE = {
   narr(C, o, r) { const c = C.ctx
     frameLines(c, r, 46, 5); frameLines(c, r, 62, 2.2)
@@ -371,7 +383,7 @@ const STYLE = {
     frameLines(c, r, 40, 13); frameLines(c, r, 62, 3)
     corners(c, () => { c.fillStyle = '#000'; c.fillRect(20, 20, 92, 92); c.fillStyle = '#fff'; poly(c, [[34, 32], [150, 40], [74, 72], [42, 152]]); poly(c, [[84, 86], [128, 82], [90, 124]]) })
     if (o.sub) { const S = o.sub.toUpperCase(), z = Math.min(36, 36 * 700 / measure(S, 36, { track: .26 })), w = text(c, S, cx, 176, z, { align: 'center', track: .26, seed: o.seed }), l = Math.min(156, 470 - w / 2 - 34); if (l > 40) { strip(c, cx - w / 2 - 34 - l, 160, cx - w / 2 - 34, 158, 1.5, 9, r); strip(c, cx + w / 2 + 34 + l, 156, cx + w / 2 + 34, 159, 1.5, 9, r) } }
-    const lead = /^(in which)\s+(\S.*)$/i.exec(o.text.trim())
+    const lead = /^(in which|in dem)\s+(\S.*)$/i.exec(o.text.trim())
     if (lead) { const z = 46, w = measure(lead[1], z, { track: .1 }); setBlock(C, { size: z, lines: [lead[1]], lead: 1.2, h: z }, cx, 252, { seed: o.seed, track: .1 }); strip(c, cx - w / 2 - 74, 254, cx - w / 2 - 26, 252, 7, 2, r); strip(c, cx + w / 2 + 74, 250, cx + w / 2 + 26, 252, 7, 2, r) }
     const f = fit(lead ? lead[2] : o.text, 980, lead ? 232 : 280, 190, 56, 1.18); setBlock(C, f, cx, lead ? 420 : o.sub ? 376 : 330, { seed: o.seed, wobble: 1.3 })
     C.live = (g, t) => { // the lamp behind the hand: rays turn slowly, picture by picture
@@ -384,7 +396,7 @@ const STYLE = {
   speech(C, o, r) { const c = C.ctx, px = 232, py = 658, R = 146
     frameLines(c, r, 46, 6)
     corners(c, () => { c.fillStyle = '#000'; c.fillRect(30, 30, 60, 60); c.fillStyle = '#fff'; poly(c, [[38, 40], [98, 44], [56, 58], [42, 100]]) })
-    let s = o.text.trim(); if (/^\.+$/.test(s)) s = ' . . . '; if (!/^["\u201c]/.test(s)) s = '\u201c' + s + '\u201d'
+    let s = o.text.trim(); if (/^\.+$/.test(s)) s = ' . . . '; if (!/^["\u201c]/.test(s)) s = DE ? '\u201e' + s + '\u201c' : '\u201c' + s + '\u201d'
     const f = fit(s, 920, 356, words(s) < 4 ? 116 : words(s) < 7 ? 92 : 72, 32, 1.46), b = setBlock(C, f, 604, 290, { seed: o.seed, wobble: 1, hang: true })
     c.fillStyle = '#000'; c.beginPath(); c.arc(px, py, R + 26, 0, TAU); c.fill(); c.fillStyle = '#fff'
     for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; ray(c, px, py, a, R + 9, R + (i % 2 ? 19 : 27), 5, 1) }
@@ -392,20 +404,34 @@ const STYLE = {
     const say = .5 + words(s) * .24, near = STILL[o.who]; let q0 = -1   // the mouth moves although nobody hears it, and beside it stands what the speaker cares about
     C.live = (g, t) => { const q = Math.floor(t * FILM_FPS); g.save(); g.beginPath(); g.arc(px, py, R - 5, 0, TAU); g.clip(); g.fillStyle = '#fff'; g.fillRect(px - R, py - R, R * 2, R * 2); portrait(g, o.who, px, py - 14, R, q === q0 ? 0 : 1 / FILM_FPS, t < say ? t : -1); q0 = q; g.restore()
       if (near) { g.save(); g.fillStyle = '#fff'; poly(g, SHELF); try { near(g, q / FILM_FPS) } catch (e) { console.warn('titles: still life', e) } g.restore() } }
-    c.fillStyle = '#fff'; const nm = (o.sub || nameOf(o.who)).toUpperCase(); if (nm) { const nw = text(c, nm, px + R + 56, py + 62, 30, { track: .2, seed: 5 }); strip(c, px + R + 50, py + 82, px + R + 74 + nw, py + 80, 8, 2, r) }
+    c.fillStyle = '#fff'; const nm = tr(o.sub || nameOf(o.who)).toUpperCase(); if (nm) { const nw = text(c, nm, px + R + 56, py + 62, DE ? Math.min(30, 30 * 372 / measure(nm, 30, { track: .2 })) : 30, { track: .2, seed: 5 }); strip(c, px + R + 50, py + 82, px + R + 74 + nw, py + 80, 8, 2, r) }
     poly(c, [[px + R * .82, py - R * .86], [px + R * 1.5, Math.min(py - 150, b.bottom + 30)], [px + R * 1.06, py - R * .62]]) },
   angry(C, o, r) { const c = C.ctx
     // a frame that has been hit
     const seg = (x0, y0, x1, y1, n) => { for (let i = 0; i < n; i++) { const a = i / n + .006, b = (i + 1) / n - .006, dx = (r() - .5) * 20, dy = (r() - .5) * 20, k = (r() - .5) * 18; strip(c, lerp(x0, x1, a) + dx, lerp(y0, y1, a) + dy + k, lerp(x0, x1, b) + dx, lerp(y0, y1, b) + dy - k, 22 + r() * 10, 10 + r() * 14, r) } }
     seg(34, 50, 1166, 50, 5); seg(1150, 34, 1150, 866, 4); seg(1166, 850, 34, 850, 5); seg(50, 866, 50, 34, 4)
-    const s = o.text.toUpperCase(), f = fit(s, words(s) < 6 ? 860 : 990, 620, words(s) < 6 ? 158 : 112, 44, 1.3, { track: .035 }); c.save(); c.translate(600, 450); c.transform(1, -.075, -.13, 1, 0, 0); c.translate(-600, -450)
-    setBlock(C, f, 600, o.sub ? 430 : 452, { seed: o.seed + 4, wobble: 2.1, weight: 4, track: .035 }); if (o.sub) text(c, o.sub, 600, 790, 30, { align: 'center', seed: o.seed }); c.restore(); C.slant = true
+    const s = o.text.toUpperCase(), f = o.small ? fit(s, 760, 200, o.size || 48, 28, 1.4, { track: .05 }) : fit(s, words(s) < 6 ? 860 : 990, 620, o.size || (words(s) < 6 ? 158 : 112), 44, 1.3, { track: .035 }); C.slant = o.small ? [-.02, -.04] : [-.075, -.13]; c.save(); lean(c, C.slant)
+    setBlock(C, f, 600, o.sub ? 430 : 452, o.small ? { seed: o.seed + 4, wobble: 1.3, weight: 3, track: .05 } : { seed: o.seed + 4, wobble: 2.1, weight: 4, track: .035 }); if (o.sub) text(c, o.sub, 600, 790, 30, { align: 'center', seed: o.seed }); c.restore(); if (o.small) return   // very small: nobody has hit this one
     // the plate itself is broken: one clean break, everything below it has slipped
     const k = C.cv.width / FW, cp = document.createElement('canvas'); cp.width = C.cv.width; cp.height = C.cv.height; cp.getContext('2d').drawImage(C.cv, 0, 0)
     const br = []; for (let i = 0; i <= 13; i++) br.push([800 - i * 21 + (i % 2 ? 1 : -1) * (4 + r() * 13), -20 + i * 72.5]); const path = () => { c.beginPath(); br.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.lineTo(1240, 940); c.lineTo(1240, -40); c.closePath() }
     c.save(); path(); c.clip(); c.fillStyle = '#000'; c.fillRect(0, 0, FW, FH); c.translate(7, 15); c.rotate(.004); c.drawImage(cp, 0, 0, FW, FH); c.restore()
-    c.strokeStyle = '#000'; c.lineWidth = 5; c.lineJoin = 'miter'; c.beginPath(); br.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke()
+    c.strokeStyle = '#000'; c.lineWidth = 5; c.lineJoin = 'miter'; c.beginPath(); br.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); C.br = br
     c.fillStyle = '#fff'; crack(c, 1144, 60, 2.3, 170, 8, r); crack(c, 56, 838, -.8, 150, 8, r) },
+  // the title of reel five came out of the fire: the old words at the old places on what is left of the card, light all around it
+  burnt(C, o, r) { const c = C.ctx, q = rnd(57), parts = C.parts; STYLE.title(C, o, r); C.live = null
+    const cp = document.createElement('canvas'); cp.width = C.cv.width; cp.height = C.cv.height; cp.getContext('2d').drawImage(C.cv, 0, 0)
+    // fire eats in bites. Per side: how far it came, and where it came further [middle, depth, width]
+    const Q = [[52, 44], [1152, 58], [1118, BURNT.edge - 40], [78, BURNT.edge - 26]], E = [], side = (k, n, out, bites) => { const [a, b] = [Q[k], Q[(k + 1) % 4]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / l, ny = (a[0] - b[0]) / l   // from corner to corner, bulging out to where the card once ended
+      for (let i = 0; i < n; i++) { const u = i / n, d = out * (1 - Math.abs(2 * u - 1) ** 3.4) - Math.abs(Math.sin(u * n * .43 + n)) * 8 + (q() - .5) * 8 - bites.reduce((s, [m, a, w]) => s + a * Math.exp(-(((u - m) / w) ** 2)), 0); E.push([lerp(a[0], b[0], u) + nx * d, lerp(a[1], b[1], u) + ny * d]) } }
+    side(0, 52, 34, [[.13, 34, .05], [.79, 66, .055]]); side(1, 30, 34, [[.4, 20, .08], [.72, 34, .07]]); side(2, 50, 34, [[.27, 20, .05], [.6, 14, .05], [.86, 30, .05]]); side(3, 30, 38, [[.3, 34, .1], [.74, 26, .06]])
+    const H = []; for (const [x, y, s] of [[1052, 226, 21], [1093, 262, 8], [176, 236, 13], [148, 262, 6]]) { const p = [], n = 11; for (let i = 0; i < n; i++) { const a = i / n * TAU, k = s * (.72 + q() * .5); p.push([x + Math.cos(a) * k * 1.15, y + Math.sin(a) * k]) } H.push(p) }
+    const P = new Path2D(); for (const L of [E, ...H]) { L.forEach((a, i) => i ? P.lineTo(a[0], a[1]) : P.moveTo(a[0], a[1])); P.closePath() }
+    c.fillStyle = '#fff'; c.fillRect(0, 0, FW, FH); c.save(); c.clip(P, 'evenodd'); c.drawImage(cp, 0, 0, FW, FH); c.lineCap = 'round'
+    for (const [col, w] of [['#0a0a0a', 46], ['#191919', 30], ['#303030', 18], ['#5a5a5a', 9], ['#a2a2a2', 3.4]]) { c.strokeStyle = col; for (const L of [E, ...H]) { const z = L === E ? 1 : .42; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; c.lineWidth = w * z * (.55 + q() * .9); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke() } } }
+    // two pencil lines, ruled by somebody who meant to go on writing
+    if (!parts) for (const y of [BURNT.y + 7, BURNT.y - BURNT.size - 6]) { c.strokeStyle = '#3d3d3d'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(118, y + 2); c.quadraticCurveTo(520, y - 3, 1086, y + 1); c.stroke() }
+    c.restore(); c.fillStyle = '#4a4a4a'; for (let i = 0; i < 26; i++) { const x = q() * FW, y = BURNT.edge + 6 + q() * 90, s = 1 + q() * 3.4; poly(c, [[x, y], [x + s * 1.6, y - s * .5], [x + s * 1.2, y + s]]) } c.fillStyle = '#fff' },
   end(C, o, r) { const c = C.ctx, cx = 600
     frameLines(c, r, 40, 10); frameLines(c, r, 60, 3)
     corners(c, () => { c.fillStyle = '#000'; c.fillRect(20, 20, 120, 120); c.fillStyle = '#fff'; for (let i = 0; i < 6; i++) ray(c, 36, 36, (i + .5) / 6 * Math.PI / 2, 26, i % 2 ? 90 : 124, 2, 9) ; poly(c, [[32, 32], [58, 34], [34, 58]]) })
@@ -416,21 +442,71 @@ const STYLE = {
       putHand(g, handShadow('open')?.path || HAND, 696, 786, 2.7, .1 + Math.sin(q * 1.7) * .05); putHand(g, handShadow('open')?.path || HAND, 474, 800, 1.3, -.12 + Math.sin(q * 5.2) * .16, -1); g.restore() } },
 }
 function card(o, scale) {
-  const key = [o.style, o.text, o.sub, o.who, o.seed, o.figure, scale].join('|'); let C = cards.get(key); if (C) { cards.delete(key); cards.set(key, C); return C }
+  const key = [o.style, o.text, o.sub, o.who, o.seed, o.figure, scale, o.small, o.size].join('|'); let C = cards.get(key); if (C) { cards.delete(key); cards.set(key, C); return C }
   const cv = cards.size >= 4 ? cards.values().next().value.cv : document.createElement('canvas'); if (cards.size >= 4) cards.delete(cards.keys().next().value)
+  C = paintCard(cv, o, scale); cards.set(key, C); return C
+}
+function paintCard(cv, o, scale, parts = null) {
   cv.width = FW * scale; cv.height = FH * scale; const c = cv.getContext('2d'); c.scale(scale, scale); c.fillStyle = '#000'; c.fillRect(0, 0, FW, FH); c.fillStyle = '#fff'
-  C = { cv, ctx: c, cov: [], live: null }; (STYLE[o.style] || STYLE.narr)(C, o, rnd(o.seed * 17 + 3)); cards.set(key, C); return C
+  const C = { cv, ctx: c, cov: [], live: null, parts }; if (DE) o = { ...o, figure: o.figure || figureFor(o.sub), text: tr(o.text), sub: tr(o.sub) }; (STYLE[o.style] || STYLE.narr)(C, o, rnd(o.seed * 17 + 3)); return C
+}
+/** A card taken apart for LooseCard: {cv: the plate without its words, parts: every letter as contours in film space, br: the break of an angry plate, slant}. */
+export function cardParts({ style = 'angry', text: str = '', sub = '', who = null, seed = 1, figure = '', small = false, size = 0 } = {}, scale = 1.5) {
+  const C = paintCard(document.createElement('canvas'), { style, text: String(str), sub: sub || '', who, seed, figure, small, size }, scale, []), [b, a] = C.slant || [0, 0], M = (x, y) => [x + a * (y - 450), y + b * (x - 600)]
+  for (const p of C.parts) { p.P = p.P.map(q => q.map(([x, y]) => M(x, y))); [p.fx, p.fy] = M(p.x + p.w / 2, p.y - p.h / 2) }
+  return { cv: C.cv, parts: C.parts, br: C.br || null, slant: [b, a], live: C.live }
 }
 /** A full title card, white on black, 1200 x 900 in the current transform. t = seconds since shown. */
-export function drawCard(ctx, { style = 'narr', text: str = '', sub = '', who = null, t = 9, seed = 1, figure = '' } = {}) {
-  const m = ctx.getTransform(), scale = clamp(Math.ceil(Math.hypot(m.a, m.b) * 2 - .02) / 2, .5, 2), C = card({ style, text: String(str), sub: sub || '', who, seed, figure }, scale)
+export function drawCard(ctx, { style = 'narr', text: str = '', sub = '', who = null, t = 9, seed = 1, figure = '', small = false, size = 0 } = {}) {
+  const m = ctx.getTransform(), scale = clamp(Math.ceil(Math.hypot(m.a, m.b) * 2 - .02) / 2, .5, 2), C = card({ style, text: String(str), sub: sub || '', who, seed, figure, small, size }, scale)
   ctx.drawImage(C.cv, 0, 0, FW, FH); if (C.live) C.live(ctx, t)
   if (t < .42) { // black paper is pulled off the letters, one after the other
-    const n = C.cov.length || 1; ctx.save(); ctx.fillStyle = '#000'; if (C.slant) { ctx.translate(600, 450); ctx.transform(1, -.075, -.13, 1, 0, 0); ctx.translate(-600, -450) }
+    const n = C.cov.length || 1; ctx.save(); ctx.fillStyle = '#000'; if (C.slant) lean(ctx, C.slant)
     C.cov.forEach(([x, y, w, h, up], i) => { const p = clamp((t - i / n * .3) / .1); if (p >= 1) return; const z = C.slant ? 14 : 0, a = x - 5 + (w + 10) * p, b = x + w + 7 + z, s = h * .22; ctx.beginPath(); ctx.moveTo(a + (p > 0 ? s : 0), y - h * up); ctx.lineTo(b, y - h * up); ctx.lineTo(b, y + h * .3 + z * 1.6); ctx.lineTo(a - (p > 0 ? s : 0), y + h * .3 + z * 1.6); ctx.fill() }); ctx.restore() }
 }
 
+// ---------------------------------------------------------------- his handwriting: labels, pencil notes, single letters
+/** A paper label in the handwriting of the whispers. x, y = the hole at its upper edge. {flat: true} = a strip glued on a drawer or a can, then x, y = its middle.
+ *  opt: size 22, maxW 300, minW, rot, seed, string (length, or [dx, dy] from the hole to the nail), paper, ink, edge, alpha. Returns the paper before it is turned: {x, y, w, h}. */
+export function label(g, x, y, str, opt = {}) {
+  const { size = 22, maxW = 300, minW = 0, rot = 0, seed = 1, string = 0, flat = false, paper = '#fff', ink = '#000', edge = ink } = opt, q = { font: 'hand', seed: seed + 2, color: ink, align: 'center' }
+  const L = wrap(str, size, maxW, q), lh = size * 1.42, w = Math.max(minW, ...L.map(l => measure(l, size, q))) + size * (flat ? 1.5 : 1.8), top = size * (flat ? .55 : 1.15), h = top + size + (L.length - 1) * lh + size * .72, y0 = flat ? -h / 2 : -size * .52, r = rnd(seed * 29 + str.length * 3 + 1), j = k => (r() - .5) * size * k
+  g.save(); g.translate(x, y); if (opt.alpha !== undefined) g.globalAlpha *= opt.alpha; g.lineJoin = 'round'; g.lineCap = 'round'
+  if (string && !flat) { const [sx, sy] = Array.isArray(string) ? string : [0, -string]; g.strokeStyle = edge; g.lineWidth = Math.max(1, size * .065); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(sx * .5 + size * .16, sy * .5 + Math.abs(sx) * .12, sx, sy); g.moveTo(size * .1, 0); g.quadraticCurveTo(sx * .5 - size * .2, sy * .5 + Math.abs(sx) * .08, sx, sy); g.stroke() }
+  g.rotate(rot); const c = flat ? 0 : Math.min(size * 1.05, w * .24), p = new Path2D(), P = flat ? [[-w / 2 + j(.2), y0 + j(.16)], [j(3), y0 + j(.12)], [w / 2 + j(.2), y0 + j(.16)], [w / 2 + j(.24), y0 + h * .5], [w / 2 + j(.2), y0 + h + j(.16)], [j(3), y0 + h + j(.12)], [-w / 2 + j(.2), y0 + h + j(.16)], [-w / 2 + j(.24), y0 + h * .5]]
+    : [[-w / 2 + c, y0 + j(.12)], [w / 2 - c, y0 + j(.12)], [w / 2 + j(.14), y0 + c * .86], [w / 2 + j(.2), y0 + h + j(.2)], [j(4), y0 + h + j(.14)], [-w / 2 + j(.2), y0 + h + j(.2)], [-w / 2 + j(.14), y0 + c * .86]]
+  P.forEach((a, i) => i ? p.lineTo(a[0], a[1]) : p.moveTo(a[0], a[1])); p.closePath(); if (!flat) { p.moveTo(size * .19, 0); p.arc(0, 0, size * .19, 0, TAU, true); p.closePath() }
+  g.strokeStyle = edge; g.lineWidth = Math.max(1.4, size * .12); g.stroke(p); g.fillStyle = paper; g.fill(p, 'evenodd'); if (!flat) { g.lineWidth = Math.max(.8, size * .045); g.beginPath(); g.arc(0, 0, size * .33, 0, TAU); g.stroke() }
+  L.forEach((l, i) => text(g, l, 0, y0 + top + size + i * lh, size, { ...q, seed: q.seed + i })); g.restore(); return { x: x - w / 2, y: y + y0, w, h }
+}
+let tooth = null
+const notes = lru(24)
+/** A note in pencil: the lead only catches on the grain of the paper. y = baseline. opt: size 24, align, color, alpha, maxW, rot, seed, weight, under (a line below it). Light lead (color '#bbb') writes on black. Returns the width. */
+export function pencil(g, x, y, str, opt = {}) {
+  const { size = 24, align = 'left', color = '#4a4a4a', alpha = .95, maxW = 0, rot = 0, seed = 1, weight = .8, under = false } = opt, q = { font: 'hand', seed, weight, leading: 1.42 }, L = maxW ? wrap(str, size, maxW, q) : tidy(str, q).split('\n'), w = Math.max(...L.map(l => measure(l, size, q))), h = size + (L.length - 1) * size * 1.42
+  const m = g.getTransform(), k = clamp(Math.ceil(Math.hypot(m.a, m.b) * 2) / 2, 1, 3), pad = size * .5, key = [L.join('\n'), size, color, seed, weight, under, k, align].join('|'); let N = notes.get(key)
+  if (!N) {
+    if (!tooth) { tooth = document.createElement('canvas'); tooth.width = tooth.height = 128; const c = tooth.getContext('2d'), im = c.createImageData(128, 128), r = rnd(77); for (let i = 3; i < im.data.length; i += 4) { const v = r(); im.data[i] = v < .3 ? 210 : v < .62 ? 95 : 10 } c.putImageData(im, 0, 0) }
+    const cv = document.createElement('canvas'); cv.width = Math.ceil((w + pad * 2) * k); cv.height = Math.ceil((h + pad * 2.2) * k); const c = cv.getContext('2d'); c.scale(k, k); const X = align === 'center' ? w / 2 + pad : align === 'right' ? w + pad : pad
+    for (const [a, dx, dy, z] of [[.34, .035, .02, 1.7], [1, 0, 0, 1]]) L.forEach((l, i) => text(c, l, X + dx * size, pad + size + i * size * 1.42 + dy * size, size, { ...q, seed: seed + i, align, color, alpha: a, weight: weight * z }))
+    if (under) { c.strokeStyle = color; c.lineWidth = size * .07; c.lineCap = 'round'; c.beginPath(); c.moveTo(pad - size * .1, pad + h + size * .3); c.quadraticCurveTo(pad + w * .55, pad + h + size * .16, pad + w + size * .14, pad + h + size * .26); c.stroke() }
+    c.globalCompositeOperation = 'destination-out'; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = c.createPattern(tooth, 'repeat'); c.fillRect(0, 0, cv.width, cv.height); N = notes.set(key, { cv, W: cv.width / k, H: cv.height / k })
+  }
+  g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha *= alpha; g.drawImage(N.cv, -pad - (align === 'center' ? w / 2 : align === 'right' ? w : 0), -pad - size, N.W, N.H); g.restore(); return w
+}
+/** One letter of the cut alphabet. x = its middle, y = its foot, size = its height. */
+export function drawLetter(g, ch, x, y, size, { color = '#fff', rot = 0, seed = 1, weight = 3 } = {}) { g.save(); g.translate(x, y - size / 2); g.rotate(rot); text(g, ch, 0, size / 2, size, { align: 'center', color, seed, weight }); g.restore() }
+PUP.lettering.label = label; PUP.lettering.pencil = pencil
+/** The empty place on the burnt card: where every letter of the last line has to go. [{ch, x (middle), y (foot), w, size, rot, i}] in film space, crooked, because the people of Kleinlicht put them up. */
+export function burntSlots(str = 'SOMETHING HAPPENS') {
+  const o = { track: .035 }, S = Math.min(BURNT.size, 95000 / measure(str, 100, o)), w = measure(str, S, o), x0 = 600 - w / 2; return place(tidy(str), 'cut', trackU(o, S)).out.map((l, i) => ({ ch: l.ch, x: x0 + (l.x + l.w / 2) * S / 100, y: BURNT.y + (hash(i * 7 + 3) - .5) * 13, w: l.w * S / 100, size: S * (.96 + hash(i + 40) * .09), rot: (hash(i * 5 + 1) - .5) * .2, i }))
+}
+/** Draws the first n letters of burntSlots(). A broken n shows the last one being pressed on. */
+export function drawSlots(g, slots, n = slots.length, opt = {}) { slots.forEach((s, i) => { const k = clamp(n - i); if (k <= 0) return; const q = 1 - k; g.save(); g.translate(s.x, s.y - s.size / 2); g.scale(1 + q * .22, 1 + q * .22); drawLetter(g, s.ch, 0, s.size / 2 - q * 10, s.size, { seed: i + 2, ...opt, rot: s.rot * (1 - q) }); g.restore() }) }
+
 // ---------------------------------------------------------------- pose icons
+/** All figures of the hand in the order of the keys 1 to 7. */
+export const FIGURES = ['open', 'flat', 'wolf', 'bird', 'rabbit', 'point', 'scissors']
 function shape(...c) { const p = new Path2D(); for (const s of c) { const hole = s[0] === '!'; orient(pts(s.replace('!', '')), hole ? -1 : 1).forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); p.closePath() } return p }
 const ICON = {
   flat: shape('-49,50 -34,4 -26,-3 -8,-6 47,-8 50,-4 46,0 22,3 10,9 -4,15 -23,50', '!20,-3 45,-4 45,-3 20,-2', '-2,-44 5,-46 9,-39 6,-33 10,-23 17,-19 14,-15 8,-18 13,-7 7,-7 2,-16 -5,-7 -11,-8 -3,-20 -5,-24 -11,-19 -14,-22 -5,-32'),
@@ -440,6 +516,7 @@ const ICON = {
 }
 ICON.open = (() => { const p = new Path2D(); p.addPath(openHand({ arm: 14, w: 1.12 }), new DOMMatrix([1, 0, 0, 1, 3, 36])); return p })()
 ICON.grab = (() => { const p = new Path2D(); limb(p, [[54, 40], [36, 14], [20, -8]], [12, 11, 14]); add(p, [[4, -30], [22, -28], [36, -14], [36, 4], [24, 14], [6, 12], [0, 2], [2, -14]]); limb(p, [[14, -18], [0, -33], [-14, -35], [-25, -27], [-29, -14]], [10, 8, 7, 6, 4]); limb(p, [[12, 2], [-4, -2], [-16, -5], [-25, -10]], [8, 7, 6, 4]); add(p, [[-31, -13], [-25, -13], [-22, -6], [-24, 1], [-19, 9], [-9, 4], [-7, 8], [-18, 17], [-13, 31], [-21, 32], [-20, 43], [-26, 43], [-27, 33], [-31, 33], [-34, 43], [-40, 42], [-37, 32], [-44, 30], [-36, 16], [-46, 7], [-43, 3], [-34, 9], [-31, 1], [-34, -6]]); return p })()
+ICON.scissors = (() => { const p = new Path2D(); add(p, [[-2, -10], [10, -22], [22, -23], [33, -12], [54, 32], [44, 50], [27, 50], [18, 26], [4, 26], [-6, 18]]); limb(p, [[8, -10], [-14, -28], [-33, -45]], [7.4, 6.8, 5.2]); limb(p, [[2, 10], [-24, 11], [-49, 12]], [7.4, 6.8, 5.2]); p.addPath(shape('!-2,18 9,14 21,3 23,5 12,17 0,22')); for (const x of [-60, -45, -30]) add(p, [[x, -13.5], [x + 9, -15], [x + 9.4, -10.6], [x + .4, -9.4]]); return p })()   // two fingers, and the line they cut along
 ICON.point = (() => { const p = new Path2D(); add(p, [[-12, 50], [-13, 28], [-20, 12], [-17, -6], [-4, -11], [12, -9], [21, -1], [22, 14], [18, 28], [13, 36], [13, 50]]); limb(p, [[-9, 4], [-10, -18], [-9, -42]], [7, 6.4, 4.6]); limb(p, [[-10, 22], [-21, 12], [-25, 0], [-19, -8]], [7, 6, 5, 3.6]); return p })()
 /** Little paper hands. active = cut out of a disc of light. opt: color, active, bg, alpha */
 export function drawPoseIcon(ctx, pose, x, y, size, opt = {}) {
@@ -483,9 +560,10 @@ const GIRL = shape('-13,0 -12,-14 -22,-18 -9,-50 -13,-55 -11,-60 -32,-52 -35,-57
 let grain = null
 function paper() { if (grain) return grain; grain = document.createElement('canvas'); grain.width = grain.height = 384; const c = grain.getContext('2d'), im = c.createImageData(384, 384), r = rnd(9); for (let i = 0; i < im.data.length; i += 4) { const v = r(); im.data[i] = im.data[i + 1] = im.data[i + 2] = v < .5 ? 0 : 255; im.data[i + 3] = 3 + r() * 9 } c.putImageData(im, 0, 0); c.lineWidth = .8; for (let i = 0; i < 70; i++) { c.strokeStyle = r() < .6 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.05)'; const x = r() * 384, y = r() * 384, a = r() * TAU; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9, x + Math.cos(a + .8) * 20, y + Math.sin(a + .8) * 20); c.stroke() } return grain }
 /** The poster on the front of the cinema. The lower fifth stays black and empty for the start button. */
-export function drawPoster(ctx, w, h, { seats = 0, t = 0, small = false } = {}) {
-  const m = ctx.getTransform(), sc = clamp(Math.hypot(m.a, m.b), .25, 3), key = [w, h, sc.toFixed(3), Math.floor(t * FILM_FPS / 2), small].join('|'), W = Math.max(1, Math.round(w * sc)), H1 = Math.max(1, Math.round(h * sc))
-  postCv ||= document.createElement('canvas'); if (postKey !== key) { if (postCv.width !== W || postCv.height !== H1) { postCv.width = W; postCv.height = H1 } const c = postCv.getContext('2d'); c.setTransform(W / w, 0, 0, H1 / h, 0, 0); paintPoster(c, w, h, t, small); postKey = key }
+/** after = the film has been shown: daylight, the bridge is whole, the kite is in the sky, and three ways to hold two real hands. */
+export function drawPoster(ctx, w, h, { seats = 0, t = 0, small = false, after = false } = {}) {
+  const m = ctx.getTransform(), sc = clamp(Math.hypot(m.a, m.b), .25, 3), key = [w, h, sc.toFixed(3), Math.floor(t * FILM_FPS / 2), small, !!after].join('|'), W = Math.max(1, Math.round(w * sc)), H1 = Math.max(1, Math.round(h * sc))
+  postCv ||= document.createElement('canvas'); if (postKey !== key) { if (postCv.width !== W || postCv.height !== H1) { postCv.width = W; postCv.height = H1 } const c = postCv.getContext('2d'); c.setTransform(W / w, 0, 0, H1 / h, 0, 0); (after ? paintAfter : paintPoster)(c, w, h, t, small); postKey = key }
   ctx.drawImage(postCv, 0, 0, w, h)
 }
 let postCv = null, postKey = ''
@@ -514,20 +592,140 @@ function paintPoster(ctx, w, h, t, small) {
   ctx.fillStyle = ctx.createPattern(paper(), 'repeat'); ctx.fillRect(0, 0, w, h); ctx.restore()
 }
 
+// ---------------------------------------------------------------- the poster after the end
+// How two real hands make a bird, a rabbit and a wolf, seen by the person who does it. Cut from the bones of hand.js, so every finger bends where a finger bends.
+// a = the hand behind, b = the hand in front, then the piece: 1 to 4 = index to little finger, t thumb, p palm and forearm, c cuff, * the sleeve that runs out of the picture.
+const HOW = {
+  bird: { box: [-284,-233,284,279], p: 'a1-198,-229 -204,-224 -206,-214 -185,-185 -113,-106 -103,-103 -93,-104 -83,-116 -82,-126 -86,-134 -163,-209 -188,-228|a2-256,-199 -263,-191 -263,-181 -236,-155 -138,-80 -128,-77 -118,-80 -108,-94 -109,-104 -114,-111 -216,-182|a3-276,-136 -284,-128 -282,-118 -251,-96 -148,-45 -131,-46 -123,-53 -121,-60 -123,-70 -129,-78 -236,-125|a4-254,-60 -263,-51 -261,-44 -257,-40 -199,-21 -144,-9 -132,-11 -126,-19 -124,-26 -127,-34 -134,-41 -192,-53|ap-105,-141 -115,-136 -125,-121 -140,-113 -147,-103 -159,-63 -155,-43 -158,-26 -155,-17 -118,6 -30,42 69,224 80,234 95,242 110,244 125,243 145,233 160,214 165,194 162,172 41,-26 -7,-66 -8,-74 6,-86 5,-96 -3,-101 -28,-96 -43,-99 -90,-138|at28,-191 -4,-168 -10,-158 -23,-108 -36,-36 -32,-21 -20,-10 -7,-8 3,-11 11,-18 15,-28 17,-91 23,-136 44,-178 41,-188|ac58,220 95,279 200,210 160,152|a*61,255 443,1031 672,899 193,179|b1190,-233 135,-188 86,-138 82,-128 84,-118 90,-110 98,-107 108,-108 115,-113 187,-190 206,-220 202,-230|b2249,-203 180,-163 114,-115 108,-105 109,-95 114,-87 124,-82 139,-85 201,-131 261,-183 263,-195 259,-201|b3269,-140 197,-113 129,-82 123,-74 121,-64 125,-54 134,-48 147,-49 212,-80 279,-118 284,-124 284,-132 279,-138|b4245,-63 193,-57 133,-44 125,-35 125,-25 132,-15 143,-13 200,-25 258,-44 262,-50 262,-58 255,-63|bp96,-145 46,-104 33,-101 6,-105 -2,-102 -5,-92 9,-77 7,-70 -41,-30 -158,160 -165,185 -159,211 -142,231 -117,240 -89,236 -67,218 31,37 118,1 150,-15 156,-21 158,-30 155,-45 159,-70 150,-90 146,-110 139,-117 125,-125 113,-142|bt-6,-218 -15,-210 -20,-165 -16,-122 -16,-35 -12,-25 -4,-16 16,-13 30,-22 36,-40 10,-207 6,-215|bc-160,148 -200,206 -95,275 -58,216|b*-193,175 -672,895 -443,1027 -61,251' },
+  wolf: { box: [-331,-204,296,186], p: 'ap-12,-92 -44,-72 -62,-67 -77,-68 -127,-83 -137,-82 -145,-76 -151,-51 -161,-38 -163,-28 -157,14 -143,32 -137,51 -127,58 -89,59 8,52 139,124 196,154 216,156 233,152 253,137 263,117 264,94 255,72 236,54 36,-41 -12,-51 -16,-56 -15,-61 -1,-73 2,-81 -1,-88|a4-128,25 -183,37 -240,55 -246,63 -245,70 -238,75 -228,75 -175,69 -115,56 -108,48 -107,35 -115,26|a3-288,-30 -297,-20 -295,-12 -288,-7 -211,13 -141,26 -131,25 -122,18 -119,5 -124,-5 -133,-11 -206,-23|a2-300,-52 -308,-49 -311,-40 -309,-32 -303,-28 -223,-16 -138,-10 -127,-17 -123,-30 -128,-42 -138,-48 -220,-54|a1-135,-82 -150,-76 -158,-69 -159,-56 -153,-46 -143,-42 -93,-46 -66,-51 -63,-61 -67,-69 -113,-76|at-28,-204 -35,-198 -37,-191 -36,-148 -30,-106 -35,-21 -31,-11 -23,-2 -13,1 -1,0 11,-8 17,-21 12,-98 2,-153 -12,-196 -18,-203|ac182,156 245,186 296,71 231,44|a*204,184 932,622 1053,388 273,49|bp-49,-93 -72,-76 -87,-72 -147,-87 -157,-86 -165,-80 -171,-57 -181,-42 -183,-32 -177,10 -163,28 -156,48 -147,54 -109,55 -12,48 124,123 178,151 198,152 216,147 233,132 244,110 244,88 234,65 216,50 16,-45 -39,-57 -44,-65 -36,-85 -39,-90|b4-148,21 -203,33 -260,51 -266,59 -265,66 -258,71 -248,71 -195,65 -135,52 -128,44 -127,31 -135,22|b3-308,-34 -317,-24 -315,-16 -308,-11 -231,9 -161,22 -151,21 -142,14 -139,1 -144,-9 -153,-15 -226,-27|b2-320,-56 -328,-53 -331,-44 -329,-36 -323,-32 -243,-20 -158,-14 -147,-21 -143,-34 -148,-46 -158,-52 -240,-58|b1-155,-86 -170,-80 -178,-73 -179,-60 -173,-50 -163,-46 -113,-50 -86,-55 -83,-65 -87,-73 -133,-80|bt-102,-193 -109,-188 -110,-178 -75,-100 -53,-18 -47,-9 -37,-3 -27,-2 -17,-5 -5,-18 -4,-33 -31,-103 -60,-156 -89,-190|bc162,152 225,182 276,67 211,40|b*184,180 912,618 1033,384 253,45' },
+  rabbit: { box: [-142,-335,327,329], p: 'a1-57,-306 -64,-300 -65,-290 -37,-235 -17,-155 -5,-143 10,-144 19,-150 22,-163 3,-238 -20,-277 -45,-303|a257,-335 47,-327 31,-257 -3,-172 0,-154 14,-146 24,-148 34,-157 64,-234 73,-284 73,-322 68,-332|ap1,-186 -12,-178 -18,-168 -24,-109 -45,-88 -44,-80 -29,-71 -26,-63 -37,0 6,226 13,240 26,252 41,259 58,261 81,256 98,242 108,222 110,200 38,-5 37,-35 45,-130 41,-165 36,-176 26,-184 16,-188|a4-33,-164 -57,-128 -47,-91 -38,-83 -28,-88 -29,-118 -21,-131 25,-117 37,-123 39,-136 30,-148 -20,-165|a3-50,-185 -58,-179 -80,-139 -82,-127 -66,-89 -60,-86 -53,-86 -46,-97 -50,-127 -39,-144 -33,-148 25,-135 37,-142 41,-157 36,-167 27,-172|at-133,-150 -142,-140 -138,-129 -61,-86 -54,-77 -28,-17 -13,-8 4,-10 16,-22 18,-40 -26,-114 -83,-141|ac-4,215 8,284 131,258 115,190|a*-9,257 148,1045 403,976 138,217|bt75,46 65,52 58,62 42,137 7,217 8,224 15,231 23,231 30,226 57,192 82,144 106,77 106,64 100,54 90,47|b1-41,74 -104,107 -111,114 -130,154 -129,190 -121,197 -110,194 -99,159 -85,139 -26,108 -20,102 -18,92 -21,82 -29,75|b2-52,79 -64,87 -113,154 -113,207 -94,242 -87,247 -80,247 -73,242 -71,234 -80,199 -77,167 -29,102 -29,92 -34,84|bp103,25 63,44 -49,73 -65,86 -69,96 -68,106 -57,122 -27,132 38,123 68,133 77,128 83,111 93,111 103,121 161,218 198,277 216,289 236,293 261,287 281,271 290,248 288,223 278,204 136,36 123,27|b3-48,87 -58,94 -61,107 -49,179 -43,189 -28,194 20,182 27,176 32,163 44,137 41,127 35,123 27,123 5,151 -15,154 -24,97 -33,88|b4-28,96 -37,101 -41,111 -36,171 -32,181 -18,187 17,180 25,176 31,161 43,139 40,129 35,126 27,127 7,151 -3,152 -8,106 -15,98|bc187,273 229,329 327,250 281,197|b*193,308 624,1010 839,856 317,220' },
+}
+let howP = null
+const howTo = () => howP ||= Object.fromEntries(Object.entries(HOW).map(([n, { box, p }]) => { const dark = new Path2D(), L = p.split('|').map(s => { const q = pts(s.slice(2)), path = new Path2D(); add(path, q); add(dark, q); return { far: s[0] === 'a', kind: s[1], path } }); return [n, { box, L: L.filter(l => l.kind !== '*'), dark }] }))
+/** Two real hands in front of a lamp: 'bird', 'rabbit' or 'wolf'. x, y = the middle, s = scale (about 570 units wide). dark = only their shadow, sleeves included. */
+export function drawHow(g, name, x, y, s, { dark = false, near = BONE, far = '#a9c4c6', line = INK } = {}) {
+  const A = howTo()[name], b = A.box; g.save(); g.translate(x, y); g.scale(s, s); g.translate(-(b[0] + b[2]) / 2, -(b[1] + b[3]) / 2); g.lineJoin = 'round'
+  if (dark) { g.fillStyle = typeof dark === 'string' ? dark : INK; g.fill(A.dark) } else for (const l of A.L) { g.strokeStyle = line; g.lineWidth = Math.max(7, 2.2 / s); g.stroke(l.path); g.fillStyle = l.far ? far : near; g.fill(l.path) }
+  g.restore()
+}
+// any lamp will do: a candle, a torch, a bulb. The light leaves at 0,0 and goes to the right, up = it goes up
+const LAMP = {
+  bird(g) { poly(g, [[-5, 13], [5, 12], [6, 40], [-6, 41]]); poly(g, [[-17, 40], [17, 39], [12, 46], [-12, 47]]); poly(g, [[0, -14], [5, -3], [5, 4], [0, 9], [-5, 4], [-4, -4]]) },
+  rabbit(g, up) { g.save(); if (up) g.rotate(-Math.PI / 2); poly(g, [[-1, -13], [-1, 13], [-13, 8], [-46, 7], [-46, -7], [-13, -8]]); poly(g, [[2, -12], [6, -7], [6, 7], [2, 12]]); g.fillStyle = INK; poly(g, [[-31, -3], [-22, -3], [-22, 2], [-31, 2]]); g.restore() },
+  wolf(g, up) { disc(g, 0, 0, 12, 14, rnd(3), .05); const k = up ? 1 : -1; poly(g, [[-6, k * 11], [6, k * 11], [5, k * 22], [-5, k * 22]]); strip(g, 0, k * 21, up ? 14 : 3, k * 46, 2.4, 2, rnd(5)); g.fillStyle = INK; poly(g, [[-4, 5], [-2, -4], [0, 2], [2, -4], [4, 5], [2.4, 5], [1.6, 0], [0, 5], [-1.6, 0], [-2.4, 5]]) },
+}
+const HINT = { bird: 'hook your thumbs, then fly', rabbit: 'the thumb holds two fingers', wolf: 'the little fingers bite' }
+function tile(g, n, x0, y0, w, h, up) {
+  const b = HOW[n].box, bw = b[2] - b[0], bh = b[3] - b[1], z = up ? clamp(w * .1, 11.5, 19) : clamp(h * .118, 13, 26), R = up ? Math.min(w * .37, h * .17) : Math.min(h * .39, w * .16), s = up ? Math.min(w / bw, h * .39 / bh) : Math.min(h / bh, w * .47 / bw), k = up ? Math.min(1.3, w / 135) : h / 118
+  const D = up ? [x0 + w / 2, y0 + R] : [x0 + w * .81, y0 + R], L = up ? [x0 + w / 2, y0 + h - z * 2.7 - 42 * k] : [x0 + w * (n === 'rabbit' ? .1 : .05), y0 + h * .46], A = up ? [x0 + w / 2, D[1] + R + h * .014 + s * bh / 2] : [x0 + w * (n === 'bird' ? .36 : .385), y0 + h * .5]
+  g.save(); g.globalAlpha *= .13; g.fillStyle = BONE; poly(g, up ? [L, [D[0] - R, D[1]], [D[0] + R, D[1]]] : [L, [D[0], D[1] - R], [D[0], D[1] + R]]); g.restore()
+  g.fillStyle = BONE; disc(g, D[0], D[1], R, 30, rnd(9), .02); g.save(); g.beginPath(); g.arc(D[0], D[1], R * .985, 0, TAU); g.clip(); drawHow(g, n, D[0], D[1] + (n === 'rabbit' ? R * .14 : n === 'bird' ? R * .12 : 0), R * 1.72 / Math.max(bw, bh * .92), { dark: true }); g.restore()
+  g.save(); g.translate(L[0], L[1]); g.scale(k, k); g.fillStyle = BONE; for (let i = 0; i < 7; i++) { const a = (up ? -Math.PI / 2 : 0) + (i - 3) * .42; ray(g, 0, 0, a, 19, 27 + (i % 2) * 6, 1.6, .5) } LAMP[n](g, up); g.restore()
+  drawHow(g, n, A[0], A[1], s); const o = { font: 'hand', align: 'center', color: BONE, seed: 3 }
+  if (up) wrap(HINT[n], z, w, o).forEach((l, i) => text(g, l, x0 + w / 2, y0 + h - z * 1.4 + i * z * 1.4, z, o)); else if (h > 92) text(g, HINT[n], D[0], D[1] + R + z * 1.9, z, o)   // on a phone the drawing has to do
+}
+const WATCH = [['cat', -.05, 1], ['lamplighter', -.36, 1], ['widow', -.24, 1], ['fiddler', -.155, 1], ['baker', .09, 1], ['mayor', .19, 1], ['constable', .29, -1], ['professor', .385, 1]]
+function paintAfter(ctx, w, h) {
+  const r = rnd(8), tall = h > w * 1.05, m = Math.min(w, h) * .022, iw = w - m * 2, cx = w / 2, SKY = '#a9c4c6'
+  ctx.save(); ctx.fillStyle = BONE; ctx.fillRect(0, 0, w, h); ctx.fillStyle = SKY; poly(ctx, [[m, m * 1.15], [w * .6, m * .92], [w - m * 1.15, m], [w - m * .95, h * .55], [w - m, h - m * 1.1], [w * .4, h - m * .95], [m * 1.1, h - m], [m * .92, h * .4]]); ctx.clip()
+  const A = arch(), sx0 = iw * (tall ? .9 : .84) / A.w, sy = Math.min(sx0 * (tall ? 2 : 1.05), h * (tall ? .16 : .235) / A.h), sx = Math.min(sx0, sy * 1.5), top = m + h * (tall ? .04 : .036)
+  const yW = h * (tall ? .478 : .604), yB = yW - h * (tall ? .056 : .088), line = tall ? 'This film has been shown.\nAny lamp will do.' : 'This film has been shown. Any lamp will do.', ls = Math.min(h * (tall ? .024 : .031), iw * .86 / (measure(line, 100, { track: .06 }) / 100)), yL = top + sy * (tall ? 116 : 84) + ls * (tall ? 1.35 : 1.8), yE = yL + ls * (tall ? 1.5 : 0)
+  // morning: the lamp of the first poster is a sun now, and the river runs under it
+  const free = yB - yE - ls * .7, R = Math.min(free * .8, w * .25), sunY = yB - R * .1; ctx.fillStyle = BONE; for (let i = 0; i < 26; i++) { const a = -Math.PI + (i + .5) / 26 * Math.PI, up = (free - R * .1) / Math.max(.05, -Math.sin(a)); ray(ctx, cx, sunY, a, R * 1.12, Math.max(R * 1.13, Math.min(up, R * (1.5 + .7 * hash(i + 4)) + w * .02)), 1.2, R * .036) } disc(ctx, cx, sunY, R, 44, rnd(6), .014)
+  const gap = Math.min(w * (tall ? .62 : .36), h * .72), xa = cx - gap / 2, xb = cx + gap / 2, ts = tall ? Math.max(h * .00021, w / 3200) : Math.max(h * .00029, w / 7600), dk = (yW - yB) * .2
+  ctx.fillStyle = INK; for (const [x, y, k, o] of [[0, 0, -1, 0], [0, 0, 1, 0]]) { const e = k < 0 ? xa : xb, far = k < 0 ? -20 : w + 20; poly(ctx, [[far, yB - 1], [e, yB - 1], [e + k * -gap * .02, yB + (yW - yB) * .4], [e + k * gap * .015, yB + (yW - yB) * .7], [e - k * gap * .05, yW + 4], [far, yW + 4]]) }
+  for (const k of [-1, 1]) { const e = k < 0 ? xa : xb; for (let i = 0, x = e + k * 975 * ts; i < 4 && (k < 0 ? x > -960 * ts : x < w + 960 * ts); i++, x += k * 1868 * ts) { ctx.save(); ctx.translate(x, yB); ctx.scale(k * ts, ts); town(ctx, SKY, INK); ctx.restore() } } ctx.fillStyle = INK; ctx.fillRect(0, yB - 1, xa, dk + 32 * ts); ctx.fillRect(xb, yB - 1, w - xb, dk + 32 * ts)
+  // light on the water
+  ctx.fillStyle = BONE; for (let i = 0; i < 15; i++) { const u = (i + .5) / 15, y = lerp(yB + (yW - yB) * .5, yW - 3, u), l = R * (.25 + .8 * hash(i + 2)), x = cx + (hash(i + 31) - .5) * R * .9; strip(ctx, x - l, y, x + l, y + 1, 1, 1.6 + u * 1.8, r) }
+  // the bridge is whole
+  const hump = dk * 1.1, n = 3, B = new Path2D(), deck = x => yB - hump * Math.cos((x - cx) / gap * Math.PI) - dk * .1; for (let i = 0; i <= 12; i++) { const x = lerp(xa - gap * .03, xb + gap * .03, i / 12); B[i ? 'lineTo' : 'moveTo'](x, deck(clamp(x, xa, xb))) } B.lineTo(xb + gap * .03, yW + 6); B.lineTo(xa - gap * .03, yW + 6); B.closePath()
+  for (let i = 0; i < n; i++) { const a = lerp(xa, xb, (i + .11) / n), b = lerp(xa, xb, (i + .89) / n), q = (a + b) / 2, y1 = yW + 9, y0 = deck(q) + dk * 1.05, k = 7; B.moveTo(a, y1); for (let j = 0; j <= k; j++) { const u = Math.PI - j / k * Math.PI; B.lineTo(q + Math.cos(u) * (b - a) / 2, y0 + (yW - y0) * .78 - Math.sin(u) * (yW - y0) * .78) } B.lineTo(b, y1); B.closePath() }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, yW); ctx.clip(); ctx.fill(B, 'evenodd'); ctx.fillStyle = INK; ctx.fill(B, 'evenodd'); ctx.restore()
+  // eight people look after a kite that nobody holds. Painted five times: they are too small for the cuts of light inside them
+  const kx = cx + (tall ? w * .27 : w * .235), ky = lerp(yE, yB, tall ? .26 : .27), ks = Math.min(h * .00085, w * .0011) * (tall ? 1.05 : 1), ps = dk * 2.5 / 190
+  for (const [id, u, f] of WATCH) try { let p = pups.get('poster ' + id); if (!p) { p = new PUP.Puppet(id, 7); p.hold = null; p.mode = 'lookup'; for (let i = 0; i < 20; i++) p.update(1 / 18); pups.set('poster ' + id, p) } p.facing = f; const x = cx + u * gap, e = h * (tall ? .0007 : .0011); for (const [dx, dy] of [[0, 0], [e, 0], [-e, 0], [0, -e], [e * .7, e * .7]]) p.draw(ctx, x + dx, deck(x) + 1 + dy, ps * (id === 'cat' ? 1.5 : 1), { ink: INK }) } catch (e) { console.warn('titles: poster', e) }
+  ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, h * .0016); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(kx - 9 * ks, ky + 40 * ks); ctx.bezierCurveTo(kx + 24 * ks, ky + 66 * ks, kx + 44 * ks, ky + 58 * ks, kx + 66 * ks, ky + 82 * ks); ctx.bezierCurveTo(kx + 84 * ks, ky + 104 * ks, kx + 108 * ks, ky + 84 * ks, kx + 96 * ks, ky + 68 * ks); ctx.stroke()   // the string goes with the wind, to nobody
+  try { PUP.drawProp(ctx, 'kite', kx, ky, ks, { t: .4, rot: .32, ink: RED, light: SKY }) } catch (e) { console.warn('titles: kite', e) }
+  ctx.fillStyle = INK; const E = [[0, yW]]; for (let i = 1; i < 16; i++) E.push([w * i / 16, yW + (hash(i + 70) - .5) * h * .006]); poly(ctx, [...E, [w, yW], [w, h], [0, h]])
+  ctx.save(); ctx.translate(cx - A.w * sx / 2, top); ctx.scale(sx, sy); ctx.fillStyle = INK; ctx.fill(A.P); ctx.restore(); text(ctx, line, cx, yL, ls, { align: 'center', color: INK, track: .06, seed: 2 })
+  // the rest of the poster is a lesson
+  const N = ['bird', 'rabbit', 'wolf'], y0 = yW + h * (tall ? .024 : .024), y1 = h * (tall ? .806 : .808), full = Math.min(iw * .97, (y1 - y0) * (tall ? 9 : 10.4)), tw = full / 3; N.forEach((k, i) => tile(ctx, k, cx - full / 2 + i * tw + tw * .02, y0, tw * .96, y1 - y0, tall))
+  ctx.fillStyle = ctx.createPattern(paper(), 'repeat'); ctx.fillRect(0, 0, w, h); ctx.restore()
+}
+
 // ---------------------------------------------------------------- the credits
-/** Rolling credits. scrollY 0 = the list waits just below the picture, scrollY = height + 900 = all gone. Returns the height of the list. opt.bg null keeps what is behind. */
+const LEFT = [84, 764]
+// how far an entry moves the list on, and the lines of a long right side
+function creditStep(e, left) {
+  if (e.gap) return { h: e.gap === true ? 60 : e.gap }; if (e.head !== undefined) return { h: 140 }; if (e.hand !== undefined) return { h: 110 }
+  if (!left || e.right === undefined || e.left === undefined) return { h: 56 }; const free = LEFT[1] - LEFT[0] - measure(e.left, 27) - 70, R = measure(e.right, 27) > free ? wrap(e.right, 27, Math.max(free, 300)) : null; return { h: 56 + (R ? (R.length - 1) * 42 : 0), R }
+}
+/** Height of one entry in the list, for pictures that stand between the lines. */
+export const creditHeight = (e, left = false) => creditStep(e, left).h
+/** Rolling credits. scrollY 0 = the list waits just below the picture, scrollY = height + 900 = all gone. Returns the height of the list. opt.bg null keeps what is behind.
+ *  opt.left = the lines keep to the left two thirds, so that a bird can fly beside them. Entries: {left, right}, {head}, {gap}, {hand: 'the end'} = small, in handwriting.
+ *  e.sag = this line hangs through by so many pixels, deepest at e.sagX (somebody hangs on it). */
 export function drawCredits(ctx, scrollY, entries, opt = {}) {
-  const col = opt.color || '#fff', bg = opt.bg === undefined ? '#000' : opt.bg, X0 = 210, X1 = 990; if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, FW, FH) }
+  const col = opt.color || '#fff', bg = opt.bg === undefined ? '#000' : opt.bg, [X0, X1] = opt.left ? LEFT : [210, 990], XM = (X0 + X1) / 2; if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, FW, FH) }
   let y = FH - scrollY; const y0 = y; ctx.save(); ctx.fillStyle = col
-  entries.forEach((e, i) => {
-    if (e.gap) { y += e.gap === true ? 60 : e.gap; return }
-    if (e.head !== undefined) { y += 96; if (y > -40 && y < FH + 90) { const w = text(ctx, e.head, 600, y, 44, { align: 'center', color: col, track: .08, seed: i + 1 }), r = rnd(i + 2); ctx.fillStyle = col; strip(ctx, 600 - w / 2 - 120, y - 21, 600 - w / 2 - 28, y - 20, 1.5, 6, r); strip(ctx, 600 + w / 2 + 120, y - 21, 600 + w / 2 + 28, y - 20, 1.5, 6, r) } y += 44; return }
-    y += 56; if (y < -40 || y > FH + 60) return
-    if (e.right === undefined || e.left === undefined) { text(ctx, e.left ?? e.right ?? '', 600, y, 27, { align: 'center', color: col, seed: i + 1 }); return }
-    const a = X0 + text(ctx, e.left, X0, y, 27, { color: col, seed: i + 1, wobble: .8 }) + 18, b = X1 - text(ctx, e.right, X1, y, 27, { align: 'right', color: col, seed: i + 9, wobble: .8 }) - 14
-    ctx.fillStyle = col; for (let x = X1 - Math.floor((X1 - a) / 17) * 17; x < b; x += 17) if (x >= a) { const s = 1.9 + hash(x + i * 7); ctx.beginPath(); ctx.moveTo(x - s, y - 3); ctx.lineTo(x, y - 3 - s * 1.1); ctx.lineTo(x + s, y - 3.4); ctx.lineTo(x, y - 3 + s); ctx.fill() }
+  entries.forEach((e, n) => { const i = n + (opt.seed || 0), S = creditStep(e, opt.left)
+    if (e.gap) { y += S.h; return }
+    if (e.head !== undefined) { y += 96; if (y > -40 && y < FH + 90) { const w = text(ctx, e.head, XM, y, 44, { align: 'center', color: col, track: .08, seed: i + 1 }), r = rnd(i + 2); ctx.fillStyle = col; strip(ctx, XM - w / 2 - 120, y - 21, XM - w / 2 - 28, y - 20, 1.5, 6, r); strip(ctx, XM + w / 2 + 120, y - 21, XM + w / 2 + 28, y - 20, 1.5, 6, r) } y += 44; return }
+    if (e.hand !== undefined) { y += S.h; if (y > -60 && y < FH + 60) text(ctx, e.hand, XM, y - 24, e.size || 34, { align: 'center', color: col, font: 'hand', seed: i + 1 }); return }   // he has no capitals left
+    y += 56; const yy = y; y += S.h - 56; if (y < -40 || yy > FH + 60) return
+    if (e.sag) { hanging(ctx, e, i, yy, X0, X1, col); return }
+    if (e.right === undefined || e.left === undefined) { text(ctx, e.left ?? e.right ?? '', XM, yy, 27, { align: 'center', color: col, seed: i + 1 }); return }
+    const R = S.R || [e.right], a = X0 + text(ctx, e.left, X0, yy, 27, { color: col, seed: i + 1, wobble: .8 }) + 18, b = X1 - text(ctx, R[0], X1, yy, 27, { align: 'right', color: col, seed: i + 9, wobble: .8 }) - 14; for (let k = 1; k < R.length; k++) text(ctx, R[k], X1, yy + k * 42, 27, { align: 'right', color: col, seed: i + 9 + k, wobble: .8 })
+    ctx.fillStyle = col; for (let x = X1 - Math.floor((X1 - a) / 17) * 17; x < b; x += 17) if (x >= a) { const s = 1.9 + hash(x + i * 7); ctx.beginPath(); ctx.moveTo(x - s, yy - 3); ctx.lineTo(x, yy - 3 - s * 1.1); ctx.lineTo(x + s, yy - 3.4); ctx.lineTo(x, yy - 3 + s); ctx.fill() }
   }); ctx.restore(); return y - y0 + 40
 }
 
+// one line that hangs through, because somebody sits on it: painted straight, then set down again in narrow strips
+let sagC = null
+function hanging(ctx, e, i, y, X0, X1, col) {
+  const Z = 2, H = 80, c = sagC ||= document.createElement('canvas'); if (c.width !== FW * Z) { c.width = FW * Z; c.height = H * Z } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(Z, 0, 0, Z, 0, 0)
+  drawCredits(g, FH, [{ ...e, sag: 0 }], { color: col, bg: null, left: X0 === LEFT[0], seed: i })
+  const mx = clamp(e.sagX ?? (X0 + X1) / 2, X0 + 40, X1 - 40), f = x => { const u = x < mx ? (x - X0) / (mx - X0) : (X1 - x) / (X1 - mx), k = clamp(u); return e.sag * (.72 * k + .28 * (1 - (1 - k) * (1 - k))) }, w = 4
+  for (let x = X0 - 20; x < X1 + 20; x += w) ctx.drawImage(c, x * Z, 0, w * Z, H * Z, x, y - 56 + f(x + w / 2), w + .4, H)
+}
+// ---------------------------------------------------------------- the row of figures, the lines of the house, the menu of the intermission
+const LIT = '#efe6d2'
+/** The little hands beside the picture, below it on a small phone. poses = the figures to show, pose = the one of the hand. Up to six stand where they always stood, more move closer together.
+ *  Draws them and returns the places to press: [{id, x, y, w, h}]. */
+export function drawIcons(g, W, H, { poses = FIGURES, pose = '', small = W < 760, hover = null, nums = !small, color = LIT } = {}) {
+  const P = FIGURES.filter(p => poses.includes(p)), n = P.length, room = small ? W - 14 : H - 44, gap = n * ((small ? 44 : 46) + 8) > room ? 6 : 8, sz = Math.min(small ? 44 : 46, room / Math.max(1, n) - gap), x0 = small ? W / 2 - (n * (sz + gap)) / 2 : W - 22 - sz, y0 = small ? H - sz - 14 : H - 24 - n * (sz + gap)
+  return P.map((p, i) => { const x = small ? x0 + i * (sz + gap) : x0, y = small ? y0 : y0 + i * (sz + gap), on = pose === p; g.save(); g.globalAlpha = on ? 1 : hover === p ? .85 : .5; drawPoseIcon(g, p, x + sz / 2, y + sz / 2, sz * .82, { color, active: on }); if (nums) text(g, String(FIGURES.indexOf(p) + 1), x - 12, y + sz * .66, 17, { align: 'center', color, seed: i }); g.restore(); return { id: p, x: x - gap / 2, y, w: sz + gap, h: sz + 4 } })
+}
+/** The line under the button of the poster. */
+export const houseLine = W => W < 620 ? 'half an hour, with sound. The picture flickers.' : 'half an hour, with sound. The picture flickers. For the camera hand, leave a lamp on.'
+/** The controls, for the foot of the intermission. */
+export const helpLine = touch => touch ? 'Your finger is your hand. Hold on somebody to pinch. Two fingers apart: closer to the lamp. The small pictures change the figure.' : 'Mouse: your hand.  Hold: pinch.  Scroll, or W and S: distance to the lamp.  1 to 7: shadow figures.  F: other side.  M: sound.'
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+// a film can seen from above. The ones after the fire have a singed rim
+function can(g, x, y, r, n, on, hot, color, dark) {
+  const q = rnd(n * 13 + 2); g.save(); g.translate(x, y); g.rotate((q() - .5) * .5); g.strokeStyle = g.fillStyle = color
+  if (on || hot) { disc(g, 0, 0, r, 20, q, .05) } else { g.lineWidth = Math.max(1.2, r * .11); g.beginPath(); for (let i = 0; i <= 20; i++) { const a = i / 20 * TAU, k = r * (1 + (hash(n * 21 + i % 20) - .5) * .05); g[i && !(n > 5 && hash(n * 7 + i) < .2) ? 'lineTo' : 'moveTo'](Math.cos(a) * k, Math.sin(a) * k) } g.stroke() }
+  g.restore(); const z = r * (n > 9 ? .78 : .95); text(g, String(n), x, y + z / 2, z, { align: 'center', color: on || hot ? dark : color, seed: n, track: n > 9 ? .02 : 0 })
+}
+/** The whole intermission. top = the last reel the player has reached (1..10), titles[r] = the names from script.js, now = the reel that is running, hover = the id under the pointer, eye = the line for the camera ('' = none).
+ *  Five reels stand in one column, more in two. Returns the places to press: [{id, x, y, w, h}] with the ids go, reel:1 .. reel:10, sound, eye, leave. hits.glass = a free place for the looking glass {x, y, r}. */
+export function drawIntermission(g, W, H, { top = 1, titles = {}, now = 0, hover = null, muted = false, eye = '', touch = false, help = helpLine(touch), color = LIT, veil = 'rgba(8,6,5,.88)' } = {}) {
+  const hits = [], dark = '#0b0908', low = H < 480, slim = W < 620, two = top > 5, n = two ? 5 : top, s = clamp(Math.min(W / 22, H / (low ? 14 : 13.5)), 22, 54), x = W / 2; if (veil) { g.fillStyle = veil; g.fillRect(0, 0, W, H) }
+  const button = (id, str, x, y, size, o = {}, hit = Math.max(44, size * 1.6)) => { const w = measure(str, size, o), on = hover === id; text(g, str, x, y, size, { align: 'center', color: on ? '#fff' : color, seed: 5, ...o }); if (on) { g.fillStyle = RED; g.fillRect(x - w / 2, y + size * .22, w, Math.max(2, size * .08)) } hits.push({ id, x: x - w / 2 - 16, y: y - size * .35 - hit / 2, w: w + 32, h: hit }) }
+  const hs = clamp(W / 74, 15, 20), hl = wrap(help, hs, W * .92, { font: 'hand' }), foot = hl.length * hs * 1.5 + 22; hl.forEach((l, i) => text(g, l, x, H - 34 + (low ? 16 : 0) - (hl.length - 1 - i) * hs * 1.5, hs, { align: 'center', color, font: 'hand', seed: 2 }))
+  // three things to switch: side by side where there is room
+  const B = [['sound', muted ? 'SOUND IS OFF' : 'SOUND IS ON', {}], ...(eye ? [['eye', eye, { font: 'hand' }]] : []), ['leave', 'LEAVE THE CINEMA', {}]], bz = Math.max(15, s * .46), bw = B.map(b => measure(b[1], bz, b[2])), bt = bw.reduce((a, w) => a + w + 62, -62), flat = bt < W * .92, bh = flat ? bz * 2.4 : B.length * 44
+  const head = s * (low ? 1.5 : 2.5), go = s * (low ? 1.55 : 1.9), row = clamp((H - foot - bh - head - go - (low ? 8 : 40)) / n, 34, slim ? 60 : 50), sum = head + go + n * row + bh; let y = Math.max(low ? 6 : 14, (H - foot - sum) * .45)
+  text(g, 'INTERMISSION', x, y + head * (low ? .84 : .72), s * (low ? .95 : 1.25), { align: 'center', color, seed: 3 }); y += head; button('go', 'GO ON', x, y + go * (low ? .52 : .44), s * .74); y += go
+  const cw = slim && two ? (W - 30) / 2 : two ? Math.min(W * .47, 590) : Math.min(W * .92, 640), r0 = Math.min(row * .4, slim ? 15 : 19), tx = r0 * 2 + (slim ? 8 : 14), tw = cw - tx - (slim ? 0 : 10), o = { track: .03 }, all = Array.from({ length: top }, (_, i) => String(titles[i + 1] || 'Reel ' + NUM[i + 1]))
+  let z = slim ? 11.5 : clamp(W / 66, 12, 20); if (!slim) while (z > 12 && all.some(t => measure(t, z, o) > tw)) z -= .5
+  const wide = i => Math.max(...wrap(all[i], z, tw, o).map(l => measure(l, z, o))), W1 = tx + Math.max(...all.slice(0, 5).map((_, i) => wide(i))), W2 = two ? tx + Math.max(...all.slice(5).map((_, i) => wide(i + 5))) : 0, gap = !two ? 0 : slim ? 10 : clamp(W * .06, 34, 80), L = x - (W1 + W2 + gap) / 2
+  all.forEach((t, i) => { const k = i + 1, col = i / 5 | 0, X = Math.max(10, L) + col * (W1 + gap), Y = y + (i % 5 + .5) * row, on = k === now, hot = hover === 'reel:' + k, ls = wrap(t, z, tw, o); can(g, X + r0, Y, r0, k, on, hot, hot ? '#fff' : color, dark)
+    ls.forEach((l, q) => { const by = Y + z / 2 + (q - (ls.length - 1) / 2) * z * 1.42; text(g, l, X + tx, by, z, { ...o, color: hot ? '#fff' : color, seed: k + q, alpha: on || hot ? 1 : .86 }) }); if (hot) { g.fillStyle = RED; g.fillRect(X + tx, Y + z / 2 + (ls.length - 1) / 2 * z * 1.42 + z * .42, wide(i), 2) }
+    hits.push({ id: 'reel:' + k, x: X - 6, y: Y - row / 2, w: (col ? W2 : W1) + 12, h: row }) }); y += n * row
+  if (flat) { let bx = x - bt / 2; B.forEach((b, i) => { button(b[0], b[1], bx + bw[i] / 2, y + bh * .78, bz, b[2]); bx += bw[i] + 62 }) } else B.forEach((b, i) => button(b[0], b[1], x, y + i * 44 + 30, bz, b[2], 44))
+  hits.glass = slim ? { x: 46, y: Math.max(64, H * .1), r: 30 } : { x: Math.max(74, W * .1), y: Math.max(74, H * .16), r: clamp(Math.min(W, H) * .075, 34, 58) }; return hits
+}
+
 // trace the other shadows while nobody is waiting (about 30 to 100 ms each)
-if (typeof requestIdleCallback === 'function') { const todo = ['open', 'flat', 'wolf', 'bird', 'rabbit', 'point'], next = () => { const p = todo.shift(); if (p) { handShadow(p); requestIdleCallback(next, { timeout: 4000 }) } }; requestIdleCallback(next, { timeout: 4000 }) }
+if (typeof requestIdleCallback === 'function') { const todo = [...FIGURES], next = () => { const p = todo.shift(); if (p) { handShadow(p); requestIdleCallback(next, { timeout: 4000 }) } }; requestIdleCallback(next, { timeout: 4000 }) }

@@ -20,7 +20,7 @@ float fbm(vec2 p){ return vn(p)*.5+vn(p*2.03+17.3)*.27+vn(p*4.1+5.7)*.15+vn(p*8.
 const FS_FILM = HEAD + NOISE + `
 uniform sampler2D uFilm,uBurn,uSmoke,uEdge;
 uniform float uTick,uTime,uExp,uGrain,uVig,uLamp,uBlank,uBlur,uSlip,uFlick,uHasBurn,uSplice,uCue,uDirt,uMips;
-uniform vec2 uWeave; uniform vec3 uLo,uHi; uniform vec4 uIris; uniform vec4 uScratch[5]; uniform vec4 uHairA[2]; uniform vec4 uHairB[2];
+uniform float uIrisOut; uniform vec2 uWeave; uniform vec3 uLo,uHi; uniform vec4 uIris; uniform vec4 uScratch[5]; uniform vec4 uHairA[2]; uniform vec4 uHairB[2];
 float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
 float lin(float g){ return pow(max(g,0.),2.2); }
 float box(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
@@ -81,7 +81,7 @@ void main(){
   if(uCue>0.){ float d=length((p-vec2(1118.,74.))*vec2(1.,.82)); col=mix(col,hi*1.12,uCue*(1.-smoothstep(13.,15.5,d+(vn(p*.3)-.5)*4.))); col*=1.-.55*uCue*smoothstep(3.5,0.,abs(d-17.)); }
   if(uSplice>.5){ float y=abs(p.y-118.-(vn(vec2(p.x*.01,tk))-.5)*5.); col=mix(col,hi*1.05,(1.-smoothstep(1.,3.5,y))*.9); col*=1.-.4*smoothstep(9.,4.,y); }
   // --- iris of the camera
-  float ir=length(p-uIris.xy)+(vn(vec2(atan(p.y-uIris.y,p.x-uIris.x)*5.+20.,3.))-.5)*5.; float im=1.-smoothstep(uIris.z-uIris.w,uIris.z+uIris.w*.4,ir); col=mix(lo*.5,col,im);
+  float ir=length(p-uIris.xy)+(vn(vec2(atan(p.y-uIris.y,p.x-uIris.x)*5.+20.,3.))-.5)*5.; float im=1.-smoothstep(uIris.z-uIris.w,uIris.z+uIris.w*.4,ir); col=mix(uIrisOut>0.?mix(lo*.5,col*vec3(.86,.94,1.08),uIrisOut):lo*.5,col,im); // outside the light it is night: a little colder
   // --- frame line and perforations when the film slips
   if(uSlip>0.){ float e=box(q-vec2(600.,450.),vec2(603.,451.),26.); vec3 base=lo*.8+hi*.012; float pf=mod(q.y+ -8.,pitch*.25)-pitch*.125, hx=min(abs(q.x+104.),abs(q.x-1304.));
     col=mix(col,base,smoothstep(-1.5,1.5,e)); float hd=box(vec2(hx,pf),vec2(63.,44.),15.); vec3 lampc=vec3(1.,.9,.74)*1.25;
@@ -160,14 +160,57 @@ uniform float uRoom,uHouseL,uBlank,uTime,uHasSeats,uBeamA,uPx,uDim,uHal; uniform
 vec3 L(vec3 c){ return pow(max(c,0.),vec3(2.2)); }
 float hsh(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 // 1.6 where it is used on the screen: a soft giant shadow must read as a threat, not as a stain
+#ifdef WAY
+uniform vec4 uWay; uniform vec2 uWho; // foyer light, sign, how far the drape is drawn aside, how much it swings; somebody stands in the door, spill
+// The way out: a drape on the right under the lit sign, tied with a cord, and the dark foyer behind it. All numbers in px of the 2560 plate.
+const float DX=2415.;
+float clothW(float y){ float a=(y-1180.)*.01; return 113.-50.*exp(-a*a); }
+float chair(vec2 q){ vec2 a=(q-vec2(2360.,1330.))/vec2(83.,86.), b=(q-vec2(2431.,1420.))/vec2(113.,85.); a.y=min(a.y,0.); b.y=min(b.y,0.); return 1.-smoothstep(-.8,.8,(min(length(a),length(b))-1.)*84.); }
+float swing(float y){ float f=smoothstep(916.,1240.,y); return f*uWay.w*(13.*sin(y*.0125-uTime*3.3)+6.*sin(y*.031-uTime*5.1+1.)); }
+float edgeAt(float y){ return max(clothW(y)*(1.-uWay.z*.46*(.42+.58*smoothstep(916.,1130.,y)))+swing(y),14.); }
+#endif
 float shades(vec2 f){ vec2 h=texture(uMask,f*uF2C.xy+uF2C.zw).rg; return 1.-(1.-h.x)*(1.-h.y); }
+#ifdef WAY
+vec3 foyer(vec2 q, float cx, float ce, float ch, vec3 H, vec3 l, vec3 m, vec3 r){
+  vec3 warm=vec3(1.,.60,.27), c=vec3(0.); float D=uWay.x;
+  if(D>0.){
+    float gap=.62+.38*uWay.z+.12*uWay.w*sin(uTime*3.3), dx=2580.-q.x, dy=q.y-1236., an=dy/max(dx,30.);
+    // the foyer behind the cloth: a papered wall, a dark skirting, the lamp is out of sight on the right
+    if(cx>=0.&&ch<1.){ float cl=1.-ch, t=cx-ce; if(t>0.){ vec3 wall=mix(vec3(1.),vec3(.50,.36,.27),smoothstep(1296.,1300.,q.y)); vec3 w=warm*(.62+.5*smoothstep(2470.,2570.,q.x))*wall*(1.-.10*step(.5,fract(q.x*.05)))*(.75+.25*exp(-abs(q.y-1080.)/160.));
+        if(uWho.x>0.){ vec2 b=q-vec2(2527.+1.5*sin(uTime*.7),0.); float y=b.y, sh=6.+13.*smoothstep(1101.,1117.,y)+3.*smoothstep(1117.,1150.,y)-4.*smoothstep(1150.,1185.,y)+15.*smoothstep(1185.,1330.,y);
+          float s=min(length((b-vec2(-1.5,1085.))/vec2(10.5,13.5))-1.,length((b-vec2(8.5,1077.))/vec2(8.,7.5))-1.)*10.; if(y>1092.) s=min(s,abs(b.x-1.)-sh);
+          vec2 a0=vec2(-15.,1122.), a1=vec2(-29.,1156.), a2=vec2(-45.,1133.), pa=b-a0, ab=a1-a0; float k=clamp(dot(pa,ab)/dot(ab,ab),0.,1.); s=min(s,length(pa-ab*k)-mix(6.5,5.,k)); pa=b-a1; ab=a2-a1; k=clamp(dot(pa,ab)/dot(ab,ab),0.,1.); s=min(s,length(pa-ab*k)-mix(4.6,2.8,k)); w*=1.-(1.-smoothstep(-1.4,1.4,s))*.97*uWho.x; }
+        c+=w*smoothstep(0.,2.5,t)*cl; }
+      else c+=(H*.9+r*.5)*warm*(1.9*exp(t/7.)+.42*exp(t/46.))*cl; } // the cloth glows at its edge
+    // and from there across the hall: low over the backs of the seats, every row a line of light
+    float fan=smoothstep(-.10,.01,an)*(1.-smoothstep(.30,.62,an)*smoothstep(260.,700.,dx)), far=exp(-dx/900.)+.13, near=smoothstep(0.,60.,dx);
+    if(uWho.x>0.) fan*=1.-uWho.x*.82*(1.-smoothstep(.035,.075,abs(an-.105)))*smoothstep(80.,330.,dx);
+    float hi=dot(r,vec3(.5,.35,.15)), edge=hi*hi*5./(1.+hi*2.); vec3 alb=max(r*1.6-l*.7,0.)+m*.5+H*.42; // what already catches light from the front right catches this one too
+    if(cx<0.||ch>0.) c+=(cx<0.?1.:ch)*(alb*2.1+(alb*.5+.05)*edge*2.6)*warm*vec3(1.1,1.1,1.05)*fan*far*gap*near;
+    if(q.y<1240.&&cx<0.) c+=(r+H*.5)*warm*.30*exp(-length(vec2(2415.-q.x,max(914.-q.y,0.)*1.4))/120.); // the pilaster beside it
+    float dust=vn(vec2(q.x*.006-uTime*.05,q.y*.013+uTime*.03))*.6+vn(q*.021+uTime*.07)*.4; c+=warm*(.020*fan*far+.030*exp(-length((q-vec2(2570.,1130.))*vec2(1.,.8))/150.))*(.45+1.1*dust)*gap;
+    c*=D; }
+  if(cx>=0.&&cx<ce) c+=(H*.9+r*.5)*warm*(1.-ch)*uWay.w*(.95*exp((cx-ce)/6.)+.20); // a drape that moves lets a little light past, else nobody sees it in the dark
+  if(uWay.y>0.&&uSign.z>0.){ vec2 pq=q*uPlate.x/2560., sd=abs(pq-uSign.xy-uSign.zw*.5)-uSign.zw*.5; float so=length(max(sd,0.)); vec3 g=vec3(.42,1.,.62);
+    c+=uWay.y*(so<=0.?H*vec3(.9,1.25,1.)*(.85+.9*H.r):(m+r*.5+H*.6)*g*(.42*exp(-so/30.)+.10*exp(-so/120.))+g*(.030*exp(-so/22.)+.007*exp(-so/90.))); }
+  return c; }
+#endif
 void main(){
   vec2 cv=vec2(v.x,1.-v.y), pl=cv*uC2P.xy+uC2P.zw, u=pl/uPlate, f=(pl-uScr.xy)/uScr.zw; float fpx=1200./uScr.z; // film px per plate px
   vec3 s0=texelFetch(uState,ivec2(0,0),0).rgb, s1=texelFetch(uState,ivec2(1,0),0).rgb, s2=texelFetch(uState,ivec2(2,0),0).rgb; float guard=texelFetch(uState,ivec2(3,0),0).z;
   vec2 ed=smoothstep(vec2(0.),vec2(.035,.05),u)*smoothstep(vec2(0.),vec2(.035,.05),1.-u); float inpl=ed.x*ed.y;
   // --- the room, relit by the picture
   vec3 room=vec3(0.); vec2 od=max(abs(f-.5)-.5,0.)*vec2(1200.,900.); float out_=length(od), sw=0.;
-  vec2 deep=min(f,1.-f)*F; if(min(deep.x,deep.y)<9.){ vec3 H=L(texture(uHouse,u).rgb), l=L(texture(uL,u).rgb), m=L(texture(uM,u).rgb), r=L(texture(uR,u).rgb);
+#ifdef WAY
+  vec3 way=vec3(0.); bool wy=uWay.x+uWay.y+uWay.z+uWay.w>0.;
+#endif
+ 
+  vec2 deep=min(f,1.-f)*F; if(min(deep.x,deep.y)<9.){ vec2 uu=u;
+#ifdef WAY
+  vec2 q=pl*2560./uPlate.x; float cx=-1., ce=0., ch=0.;
+  if(wy&&q.x>DX&&q.y>916.){ ch=chair(q); if(ch<.02){ float w=clothW(q.y); ce=edgeAt(q.y); cx=q.x-DX; float sx=cx<ce?cx*w/ce:w+cx-ce; uu.x=(DX+sx)/2560.; } }
+#endif
+  vec3 H=L(texture(uHouse,uu).rgb), l=L(texture(uL,uu).rgb), m=L(texture(uM,uu).rgb), r=L(texture(uR,uu).rgb);
   room=(l*s0+m*s1+r*s2)*uRoom*guard*mix(1.,.42,smoothstep(60.,620.,out_))*mix(1.,.62,smoothstep(uZones.x,uZones.y,pl.y))+H*(uHouseL*1.15+.007); for(int i=0;i<2;i++){ vec2 d=pl-uCandle[i].xy; float q=dot(d,d); room+=H*uCandle[i].z*(.34*exp(-q/16000.)+.05*exp(-q/90000.)); }
   if(uSign.z>0.){ vec2 sd=abs(pl-uSign.xy-uSign.zw*.5)-uSign.zw*.5; float so=length(max(sd,0.)); room+=H*vec3(.55,1.1,.75)*(so<=0.?.24:.035*exp(-so/34.)); }
   // light that strays from the lens onto the wall around the picture: only there because of it your shadow goes on over the frame
@@ -176,7 +219,14 @@ void main(){
   vec2 e=vec2(3.,0.)/uPlate; float a0=dot(texture(uM,u+e.xy).rgb+texture(uHouse,u+e.xy).rgb,vec3(.33)), a1=dot(texture(uM,u-e.xy).rgb+texture(uHouse,u-e.xy).rgb,vec3(.33)), a2=dot(texture(uM,u+e.yx*vec2(1.,1.78)).rgb+texture(uHouse,u+e.yx*vec2(1.,1.78)).rgb,vec3(.33)), a3=dot(texture(uM,u-e.yx*vec2(1.,1.78)).rgb+texture(uHouse,u-e.yx*vec2(1.,1.78)).rgb,vec3(.33));
   vec2 slope=clamp(vec2(a0-a1,a2-a3)*2.2,-1.,1.); vec2 fw=f*F+slope*26.+(f-.5)*F*.035*smoothstep(0.,60.,out_);
   sw=shades(fw); float reach=mix(.86,.30,smoothstep(uZones.x,uZones.y,pl.y))*exp(-max(out_-260.,0.)/520.); 
-  room*=1.-sw*reach*step(.001,out_); }
+  room*=1.-sw*reach*step(.001,out_);
+#ifdef WAY
+  // what the picture throws forward: the shape of the light itself, upside down on the boards and over the backs of the seats, wider with every row
+  if(uWho.y>0.){ float dn=(pl.y-uScr.y-uScr.w)/uScr.w; if(dn>0.){ float g=1.+1.1*dn; vec2 fs=vec2(.5+(f.x-.5)/g,1.02-dn*2.75), e2=vec2(.006,.009)*(1.+7.*dn); vec3 sp=vec3(0.); for(int i=0;i<5;i++){ vec2 k=fs+e2*(i==0?vec2(0.):i==1?vec2(1.,.4):i==2?vec2(-1.,-.4):i==3?vec2(-.4,1.):vec2(.4,-1.)); vec2 h=textureLod(uMask,k*F*uF2C.xy+uF2C.zw,3.).rg; sp+=texture(uWide,clamp((k-.5)/${EXT.toFixed(2)}+.5,0.,1.)).rgb*(1.-h.x)*(1.-h.y); }
+    float bk=smoothstep(uZones.x,uZones.y,pl.y); room+=(m*1.1+(l+r)*.5+H*.35)*sp*.62*guard*uWho.y*uRoom*mix(1.2,1.,bk)*exp(-max(dn-.12,0.)*1.6); } }
+  if(wy) way=foyer(q,cx,ce,ch,H,l,m,r);
+#endif
+  }
   vec3 col=room;
   // --- the screen
   vec2 fe=fwidth(f)*F; float inS=step(0.,f.x)*step(f.x,1.)*step(0.,f.y)*step(f.y,1.);
@@ -207,6 +257,12 @@ void main(){
   if(uHasSeats>.5){ vec4 S=texture(uSeats,u); if(S.a>.002){ float sx=u.x<.5?-1.:1., ab=texture(uSeats,u-vec2(0.,2.5)/uPlate).a+texture(uSeats,u-vec2(-1.6,4.5)/uPlate).a+texture(uSeats,u-vec2(1.6,4.5)/uPlate).a+texture(uSeats,u-vec2(0.,7.)/uPlate).a, sd=texture(uSeats,u-vec2(sx*3.,1.)/uPlate).a+texture(uSeats,u-vec2(sx*5.5,2.)/uPlate).a; vec3 side=mix(s0,s2,smoothstep(.25,.75,u.x))*.5+s1*.5; float rim=S.a*S.a*(max(1.-ab*.25,0.)*.75+max(1.-sd*.5,0.)*.22);
       vec3 sc=L(S.rgb/max(S.a,.01))*(.25*side*guard+uHouseL*.5)+side*guard*max(rim,0.)*vec3(.42,.33,.25)+vec3(1.,.7,.45)*uHouseL*.02*S.a+vec3(.0014,.001,.0009); col=mix(col,sc,S.a); } }
   col*=mix(.0,1.,inpl)*uDim;
+#ifdef WAY
+  if(wy){ // the plate fades out at its rim, the foyer behind it does not
+    float sa=0.; if(uHasSeats>.5&&uWay.x>0.){ sa=texture(uSeats,u).a; if(sa>.002){ float ra=texture(uSeats,u+vec2(3.,-1.)/uPlate).a+texture(uSeats,u+vec2(6.,-2.)/uPlate).a+texture(uSeats,u+vec2(11.,-2.)/uPlate).a; way=way*(1.-sa)+vec3(1.,.60,.27)*uWay.x*sa*max(1.-ra*.34,0.)*.30*exp(-(1.-u.x)*1.6); } }
+    if(inS>.5) way=vec3(1.,.66,.40)*uWay.x*.022*f.x*f.x*(.3+.7*f.y); // a breath of it on the cloth of the screen, never enough to wash the picture out
+    col+=way*uDim*smoothstep(0.,.007,1.-u.x)*smoothstep(0.,.03,u.x)*smoothstep(0.,.02,1.-u.y)*step(0.,u.y); }
+#endif
   // --- the beam
   vec3 bm=texture(uBeam,cv).rgb*guard*uBeamA; float inP=smoothstep(26.,-60.,max(max(-f.x,f.x-1.)*1200.,max(-f.y,f.y-1.)*900.)); bm*=1.-inP*mix(.80,.93,uBlank); col+=bm*vec3(1.,.93,.82);
   // --- the eye: soft shoulder, a warm floor, dither
@@ -214,6 +270,7 @@ void main(){
   vec3 x=max(col-.58,0.); col=min(col,.58)+.42*(1.-exp(-x/.42)); col=pow(max(col,0.),vec3(1./2.2)); col=max(col,vec3(.013,.010,.009)); 
   float d=hsh(gl_FragCoord.xy+fract(uTime)*61.)+hsh(gl_FragCoord.yx+17.+fract(uTime)*37.)-1.; o=vec4(col+d/255.,1.); }`
 
+const FS_WAY = FS_ROOM.replace('precision highp float;', '#define WAY\nprecision highp float;')
 const VS_DUST = `#version 300 es
 precision highp float; precision highp sampler2D; const vec2 F=vec2(1200.,900.);
 ` + BEAM + `uniform float uTime,uPt,uCount; uniform vec2 uAsp; out vec3 c; out float sz;
@@ -227,14 +284,14 @@ const FS_DUST = `#version 300 es
 precision highp float; in vec3 c; in float sz; out vec4 o; uniform float uA; void main(){ vec2 d=gl_PointCoord*2.-1.; float r=length(d), a=(1.-smoothstep(.55,1.,r))*mix(1.,.75+.4*smoothstep(.4,.9,r),clamp(sz*.08,0.,1.)); o=vec4(pow(max(c*a*uA,0.),vec3(.72)),0.); }`
 
 const LADDER = [.6, .75, .9, 1, 1.25, 1.5]
-export const LOOK = { lo: [.05, .035, .03], hi: [1, .93, .8], exposure: 1, grain: .5, scratch: .3, weave: 1, flicker: .4, vignette: .6, iris: { x: 600, y: 450, r: 1200, soft: 40 }, slip: 0, blank: 0, lamp: 1, blurOut: 0, flashSafe: true }
+export const LOOK = { lo: [.05, .035, .03], hi: [1, .93, .8], exposure: 1, grain: .5, scratch: .3, weave: 1, flicker: .4, vignette: .6, iris: { x: 600, y: 450, r: 1200, soft: 40, out: 0 }, slip: 0, blank: 0, lamp: 1, blurOut: 0, flashSafe: true }
 
 export class Projector {
   constructor(canvas) {
     this.canvas = canvas; this.quality = 'auto'; this.scale = 1; this.frameMs = 16; this.stats = { ms: 0, gpu: 0, scale: 1, w: 0, h: 0, filmPasses: 0 }
     this.plates = null; this.layout = null; this.ok = false; this.zx = 1; this.view = { s: 1, x: 0, y: 0 }
     this.R = rnd(1926); this.tick = -1; this.scr = new Float32Array(20); this.scrLife = [0, 0, 0, 0, 0]; this.hairA = new Float32Array(8); this.hairB = new Float32Array(8); this.hairs = [0, 0]; this.hairNext = 3
-    this.cand = new Float32Array(8); this.weave = [0, 0]; this.wv = [0, 0]; this.spliceAt = 22; this.spliceN = 0; this.cueN = 0; this.cueAt = 75; this.flick = 1; this.curtV = 0; this.curtP = null; this.lastSig = NaN; this.over = 0; this.under = 0; this.bad = {}
+    this.cand = new Float32Array(8); this.weave = [0, 0]; this.wv = [0, 0]; this.spliceAt = 22; this.spliceN = 0; this.cueN = 0; this.cueAt = 75; this.flick = 1; this.curtV = 0; this.curtP = null; this._hands = []; this.way = { door: 0, sign: 0, x: 0, v: 0, sw: 0 }; this.lastSig = NaN; this.over = 0; this.under = 0; this.bad = {}
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; this.onlost?.() })
     canvas.addEventListener('webglcontextrestored', () => { this._init(); this.resize(); this.onback?.() })
   }
@@ -256,7 +313,7 @@ export class Projector {
     if (!gl) throw Error('WebGL2 is not available'); if (gl.isContextLost()) return
     this.hf = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear'); this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.queries = []
     const an = gl.getExtension('EXT_texture_filter_anisotropic')
-    this.P = { film: this._prog(VS, FS_FILM), down: this._prog(VS, FS_DOWN), blur: this._prog(VS, FS_BLUR), state: this._prog(VS, FS_STATE), mask: this._prog(VS, FS_MASK(HAND_GLSL)), beam: this._prog(VS, FS_BEAM), room: this._prog(VS, FS_ROOM), dust: this._prog(VS_DUST, FS_DUST) }
+    this.P = { film: this._prog(VS, FS_FILM), down: this._prog(VS, FS_DOWN), blur: this._prog(VS, FS_BLUR), state: this._prog(VS, FS_STATE), mask: this._prog(VS, FS_MASK(HAND_GLSL)), beam: this._prog(VS, FS_BEAM), room: this._prog(VS, FS_ROOM), way: this._prog(VS, FS_WAY), dust: this._prog(VS_DUST, FS_DUST) }
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     const T = this.T = {}, half = this.hf
     T.film = this._tex(null, { mip: true }); T.filmW = 0
@@ -269,7 +326,7 @@ export class Projector {
     for (const n of ['house', 'lightL', 'lightM', 'lightR', 'curtain']) { T[n] = this._tex(null, { mip: true }); if (n === 'curtain') gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.plates[n]); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D) }
     this.F = { A: this._fbo(FA_W, FA_H, half), d1: this._fbo(504, 378, half), t1: this._fbo(504, 378, half), d2: this._fbo(126, 96, half), t2: this._fbo(126, 96, half), s0: this._fbo(4, 1, half, true), s1: this._fbo(4, 1, half, true) }
     // let the driver build every pipeline now, not in the middle of a scene
-    for (const [n, p] of Object.entries(this.P)) { gl.useProgram(p); const f = n === 'room' || n === 'dust' ? null : n === 'mask' ? (this.F.w ||= this._fbo(1, 1, false, false, true)) : this.F.d2; gl.bindFramebuffer(gl.FRAMEBUFFER, f ? f.f : null); gl.viewport(0, 0, 1, 1); if (n === 'dust') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, 1); gl.disable(gl.BLEND) } else gl.drawArrays(gl.TRIANGLES, 0, 3) }
+    for (const [n, p] of Object.entries(this.P)) { gl.useProgram(p); const f = n === 'room' || n === 'way' || n === 'dust' ? null : n === 'mask' ? (this.F.w ||= this._fbo(1, 1, false, false, true)) : this.F.d2; gl.bindFramebuffer(gl.FRAMEBUFFER, f ? f.f : null); gl.viewport(0, 0, 1, 1); if (n === 'dust') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, 1); gl.disable(gl.BLEND) } else gl.drawArrays(gl.TRIANGLES, 0, 3) }
     this.maskW = 0; this.beamW = 0; this.mipsMade = this.mipsOk = false; this.lastSig = NaN; this.first = true; this.burnV = -1; this.ok = true; this.sizeDirty = true
   }
   _prog(vs, fs) {
@@ -301,12 +358,13 @@ export class Projector {
     this.stats.scale = this.scale; this.stats.w = W; this.stats.h = H; this._lastW = w; this._lastH = h
   }
   // camera in the hall: plate px -> css px
-  _view(zoom) {
+  _view(zoom, pan = 0) {
     const L = this.layout, s = L.screen, W = this.cssW, H = this.cssH, z = Math.max(.2, zoom), fit = Math.min(W / s.w, H / s.h * .985), k = Math.min(Math.min(Math.max(W / L.w, H / L.h), fit * .985) * z, Math.max(fit, 0)), t = clamp((z - 1) / .35), portrait = clamp((H / W - .8) * 2.5)
     let cx = lerp(L.w / 2, s.x + s.w / 2, t), cy = lerp(L.h / 2, s.y + s.h / 2, Math.max(t, portrait * .35)); const hw = W / 2 / k, hh = H / 2 / k
-    if (hw * 2 < L.w) cx = clamp(cx, hw, L.w - hw); if (hh * 2 < L.h) cy = clamp(cy, hh, L.h - hh)
+    const side = c => { if (hw * 2 < L.w) c = clamp(c, hw, L.w - hw); return s.w <= hw * 2 ? clamp(c, s.x + s.w - hw, s.x + hw) : c }; cx = pan ? lerp(side(cx), side(cx + L.w), pan) : side(cx)   // pan 0..1: the head turns to the exit on the right, as far as the picture stays in the window
+    if (hh * 2 < L.h) cy = clamp(cy, hh, L.h - hh)
     // whatever the window, the whole picture stays in it
-    if (s.w <= hw * 2) cx = clamp(cx, s.x + s.w - hw, s.x + hw); if (s.h <= hh * 2) { const m = Math.min(26, (hh * 2 - s.h) / 2); cy = clamp(cy, s.y + s.h + m - hh, s.y - m + hh) }
+    if (s.h <= hh * 2) { const m = Math.min(26, (hh * 2 - s.h) / 2); cy = clamp(cy, s.y + s.h + m - hh, s.y - m + hh) }
     this.view.s = k; this.view.x = cx - hw; this.view.y = cy - hh
   }
   toFilm(X, Y) { const r = this.canvas.getBoundingClientRect(), v = this.view, s = this.layout.screen, k = this.cssW * this.zx / (r.width || 1); return { x: ((X - r.left) * k / v.s + v.x - s.x) / s.w * FW, y: ((Y - r.top) * k / v.s + v.y - s.y) / s.h * FH } }
@@ -338,11 +396,11 @@ export class Projector {
       this.trial ||= { n: 0, ms: this.frameMs, scale: this.scale }; this.scale = LADDER[i - 1]; this.over = this.under = 0; this.resize()
     } else if (this.under > 420 && this.scale < this.maxScale) { const k = Math.min(LADDER.length - 1, i + 1); if (this.bad[k] && now < this.bad[k].until) return; this.trial = null; this.scale = Math.min(this.maxScale, LADDER[k]); this.over = this.under = 0; this.resize() }
   }
-  render({ film, filmDirty = true, hand = null, hand2 = null, look: lk = LOOK, theatre: th = null, burn = null, time = 0, dt = 1 / 60 }) {
+  render({ film, filmDirty = true, hand = null, hands = null, hand2 = null, handDark = 1, look: lk = LOOK, theatre: th = null, burn = null, time = 0, dt = 1 / 60 }) {
     if (!this.ok || !this.gl || this.gl.isContextLost()) return
     const gl = this.gl, P = this.P, T = this.T, Fb = this.F, look = lk, G = (k) => lk[k] ?? LOOK[k], zoom = th?.zoom ?? 1, house = th?.house ?? 0, curtain = clamp(th?.curtain ?? 1), dustA = th?.dust ?? 1
     this._adapt(dt); if (this._lastW !== (this.canvas.clientWidth || innerWidth) || this._lastH !== (this.canvas.clientHeight || innerHeight)) this.resize()
-    this._view(zoom)
+    this._view(zoom, th?.pan ?? 0)
     const V = this.view, S = this.layout.screen, L = this.layout, iris = G('iris'), blank = G('blank'), lamp = G('lamp'), slip = G('slip')
     // canvas uv (y down) -> plate px, film px, and back
     const c2px = this.cssW / V.s, c2py = this.cssH / V.s, fxs = c2px / S.w * FW, fys = c2py / S.h * FH, fx0 = (V.x - S.x) / S.w * FW, fy0 = (V.y - S.y) / S.h * FH
@@ -353,22 +411,26 @@ export class Projector {
     const burning = !!burn && (burn.active || burn.total > 0)
     if (burning && this.burnV !== burn.version) { this.burnV = burn.version; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.burn); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, burn.w, burn.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, burn.data); if (burn.smokeData) { gl.bindTexture(gl.TEXTURE_2D, T.smoke); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, burn.w, burn.h, 0, gl.RED, gl.UNSIGNED_BYTE, burn.smokeData) } }
     // ---- pass H: the hand, crisp, at the resolution of the canvas
-    this._tp('mask'); Fb.mask = Math.min(hand && hand.present > .003 && hand.blur || 99, hand2 && hand2.present > .003 && hand2.blur || 99) > 14 ? Fb.mask2 : Fb.mask1; { const m = Fb.mask, p = P.mask; gl.bindFramebuffer(gl.FRAMEBUFFER, m.f); gl.viewport(0, 0, m.w, m.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p); gl.enable(gl.SCISSOR_TEST)
-      for (let i = 0; i < 2; i++) { const h = i ? hand2 : hand; if (!h || !(h.present > .003) || !h.count) continue
+    // The player goes into red, everybody else into green, where the darkest one wins. One soft giant is enough to take the small picture for all: beside it nobody
+    // looks at a hard edge, and the giant in full size is the dearest thing there is. A crisp hand gets just enough softness there not to show stairs
+    this._tp('mask'); const all = this._hands; all.length = 0; if (hand && hand.present > .003 && hand.count) all.push(hand); const mine = all.length; if (hands) for (const h of hands) if (h && h.present > .003 && h.count) all.push(h); if (hand2 && hand2.present > .003 && hand2.count && !all.includes(hand2)) all.push(hand2)
+    let soft = 0; for (const h of all) if (h.blur > soft) soft = h.blur; Fb.mask = soft > 14 || !all.length ? Fb.mask2 : Fb.mask1; { const m = Fb.mask, p = P.mask, least = m === Fb.mask2 ? 1.5 * fxs / m.w : 0; gl.bindFramebuffer(gl.FRAMEBUFFER, m.f); gl.viewport(0, 0, m.w, m.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p); gl.enable(gl.SCISSOR_TEST)
+      for (let i = 0; i < all.length; i++) { const h = all[i], me = i < mine, was = h.blur; if (was < least) h.blur = least
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const c = h.caps, pad = (h.blur || 0) * 2.2 + 26; for (let k = 0; k < h.count; k++) { const o = k * 8; for (const q of [o, o + 3]) { const r = c[q + 2] + pad; if (c[q] - r < x0) x0 = c[q] - r; if (c[q] + r > x1) x1 = c[q] + r; if (c[q + 1] - r < y0) y0 = c[q + 1] - r; if (c[q + 1] + r > y1) y1 = c[q + 1] + r } }
-        const a = Math.floor(clamp((x0 - fx0) / fxs) * m.w), b = Math.floor(clamp((y0 - fy0) / fys) * m.h), a1 = Math.ceil(clamp((x1 - fx0) / fxs) * m.w), b1 = Math.ceil(clamp((y1 - fy0) / fys) * m.h); if (a1 <= a || b1 <= b) continue
-        uploadHand(gl, p, h); gl.uniform4f(p.u.uC2F, fxs, fys, fx0, fy0); gl.uniform1f(p.u.uAmt, 1); gl.colorMask(i === 0, i === 1, false, false); gl.scissor(a, b, a1 - a, b1 - b); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+        const a = Math.floor(clamp((x0 - fx0) / fxs) * m.w), b = Math.floor(clamp((y0 - fy0) / fys) * m.h), a1 = Math.ceil(clamp((x1 - fx0) / fxs) * m.w), b1 = Math.ceil(clamp((y1 - fy0) / fys) * m.h)
+        if (a1 > a && b1 > b) { uploadHand(gl, p, h); gl.uniform4f(p.u.uC2F, fxs, fys, fx0, fy0); gl.uniform1f(p.u.uAmt, me ? handDark : 1); gl.colorMask(me, !me, false, false); if (i > mine) { gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE) } gl.scissor(a, b, a1 - a, b1 - b); gl.drawArrays(gl.TRIANGLES, 0, 3) } h.blur = was }
+      if (all.length > mine + 1) { gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND) }
       gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, m.t); gl.generateMipmap(gl.TEXTURE_2D) }
     // ---- pass A: the film, only when something in the gate has changed
     const tick = Math.floor(time * 18), newTick = tick !== this.tick; if (newTick) { this.tick = tick; this._wear({ weave: G('weave'), scratch: G('scratch') }, time) }
     const fl = G('flicker'); this.flick = 1 + fl * .036 * (Math.sin(time * 11.3) * .4 + Math.sin(time * 7.1 + 2) * .35 + Math.sin(time * 2.3) * .5)
-    const sig = slip * 31 + blank * 7.7 + lamp * 3.1 + G('exposure') * 1.7 + iris.x * .013 + iris.y * .017 + iris.r * .11 + iris.soft * .019 + G('blurOut') * 5.3 + G('lo')[0] * 2.9 + G('hi')[2] * 4.1 + G('lo')[2] * 1.3 + G('hi')[1] * 6.7
+    const sig = slip * 31 + blank * 7.7 + lamp * 3.1 + G('exposure') * 1.7 + iris.x * .013 + iris.y * .017 + iris.r * .11 + iris.soft * .019 + (iris.out || 0) * 9.1 + G('blurOut') * 5.3 + G('lo')[0] * 2.9 + G('hi')[2] * 4.1 + G('lo')[2] * 1.3 + G('hi')[1] * 6.7
     if (newTick || filmDirty || burning && (this.frameN = (this.frameN || 0) + 1) & 1 || sig !== this.lastSig || this.first) { this.lastSig = sig; this.stats.filmPasses++
       this._tp('film'); const p = P.film, u = p.u; gl.useProgram(p); this._bind(p, ['uFilm', T.film, 'uNoise', T.noise, 'uBurn', T.burn, 'uSmoke', T.smoke, 'uEdge', T.edge])
       const lo = G('lo'), hi = G('hi'), clean = 1 - blank
       gl.uniform1f(u.uTick, tick % 4096); gl.uniform1f(u.uTime, time % 3600); gl.uniform1f(u.uExp, G('exposure')); gl.uniform1f(u.uGrain, G('grain') * clean); gl.uniform1f(u.uVig, G('vignette')); gl.uniform1f(u.uLamp, lamp); gl.uniform1f(u.uBlank, blank); gl.uniform1f(u.uBlur, G('blurOut')); gl.uniform1f(u.uSlip, Math.max(0, slip)); gl.uniform1f(u.uFlick, this.flick); gl.uniform1f(u.uHasBurn, burning ? 1 : 0); gl.uniform1f(u.uSplice, this.spliceN > 0 && blank < .5 ? 1 : 0); gl.uniform1f(u.uCue, blank < .5 ? Math.max(this.cueN > 0 ? 1 : 0, lk.cue || 0) : 0); gl.uniform1f(u.uDirt, G('scratch') * 1.4 * clean); gl.uniform1f(u.uMips, mips ? 1 : 0)
       const jump = this.spliceN > 0 ? [0, 9, 17, -6][this.spliceN] * Math.min(1, G('weave')) : 0
-      gl.uniform2f(u.uWeave, this.weave[0], this.weave[1] + jump); gl.uniform3f(u.uLo, lo[0], lo[1], lo[2]); gl.uniform3f(u.uHi, hi[0], hi[1], hi[2]); gl.uniform4f(u.uIris, iris.x, iris.y, iris.r, Math.max(1, iris.soft)); gl.uniform4fv(u.uScratch, blank > .5 ? ZERO20 : this.scr); gl.uniform4fv(u.uHairA, this.hairA); gl.uniform4fv(u.uHairB, this.hairB)
+      gl.uniform2f(u.uWeave, this.weave[0], this.weave[1] + jump); gl.uniform3f(u.uLo, lo[0], lo[1], lo[2]); gl.uniform3f(u.uHi, hi[0], hi[1], hi[2]); gl.uniform4f(u.uIris, iris.x, iris.y, iris.r, Math.max(1, iris.soft)); gl.uniform1f(u.uIrisOut, clamp(iris.out || 0)); gl.uniform4fv(u.uScratch, blank > .5 ? ZERO20 : this.scr); gl.uniform4fv(u.uHairA, this.hairA); gl.uniform4fv(u.uHairB, this.hairB)
       this._draw(p, Fb.A)
       // ---- pass B: halation and the light for the room
       this._tp('blur'); const d = P.down; gl.useProgram(d); this._bind(d, ['uT', Fb.A.t]); gl.uniform2f(d.u.uPx, 1 / 504, 1 / 378); gl.uniform1f(d.u.uExt, EXT); this._draw(d, Fb.d1)
@@ -383,14 +445,18 @@ export class Projector {
     const geo = u => { const cx = S.x + S.w / 2, cy = S.y + S.h / 2; gl.uniform4f(u.uC2S, c2px / S.w, c2py / S.w, (V.x - L.w / 2) / S.w, (V.y - L.h / 2) / S.w); gl.uniform4f(u.uGeo, 2.1, .78, 1.5, S.h / S.w); gl.uniform4f(u.uF2C, ...f2c); gl.uniform2f(u.uCen, (cx - L.w / 2) / S.w, (cy - L.h / 2) / S.w) }
     const beamA = (lk.beam ?? 1) * dustA
     this._tp('beam'); { const p = P.beam; gl.useProgram(p); this._bind(p, ['uNoise', T.noise, 'uWide', Fb.d2.t, 'uMask', Fb.mask.t]); geo(p.u); gl.uniform1f(p.u.uTime, time % 3600); gl.uniform1f(p.u.uJit, 0); this._draw(p, Fb.beam); const b = P.blur; gl.useProgram(b); this._bind(b, ['uT', Fb.beam.t]); gl.uniform2f(b.u.uDir, .8 / Fb.beam.w, 0); this._draw(b, Fb.beam2); this._bind(b, ['uT', Fb.beam2.t]); gl.uniform2f(b.u.uDir, 0, .8 / Fb.beam.h); this._draw(b, Fb.beam) }
+    // ---- the way out. Light only comes up slowly, whatever the director asks for, and the drape is cloth: it swings past and settles
+    const wy = this.way, slow = (a, b, r) => a + clamp(b - a, -dt / r, dt / r), wd = clamp(th?.door || 0), wk = clamp(th?.drape || 0); wy.door = slow(wy.door, wd, 1.1); wy.sign = slow(wy.sign, clamp(th?.sign || 0), .45)
+    if (wk || wy.x || wy.v) { for (let i = 0; i < 4; i++) { const h = Math.min(dt, .1) / 4; wy.v += (30 * (wk - wy.x) - 2.6 * wy.v) * h; wy.x += wy.v * h } if (!wk && Math.abs(wy.x) + Math.abs(wy.v) < .002) wy.x = wy.v = 0 }
+    { const g = Math.min(1, Math.abs(wy.v) * .55 + wy.door * .10); wy.sw += (g - wy.sw) * (1 - Math.exp(-dt * (g > wy.sw ? 9 : 1.3))); if (!g && wy.sw < .004) wy.sw = 0 }
     // ---- pass C: the theatre
     const seats = th?.seats || null
     if (seats && (seats !== T.seatsC || th.seatsDirty === true || th.seatsDirty === undefined && (this.seatN = (this.seatN || 0) + 1) % 3 === 0)) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.seats); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); if (T.seatsW !== seats.width) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, seats); T.seatsW = seats.width } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, seats); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); T.seatsC = seats }
-    this._tp('room'); { const p = P.room, u = p.u; gl.useProgram(p); this._bind(p, ['uA', Fb.A.t, 'uB1', Fb.d1.t, 'uWide', Fb.d2.t, 'uState', Fb.s0.t, 'uMask', Fb.mask.t, 'uHouse', T.house, 'uL', T.lightL, 'uM', T.lightM, 'uR', T.lightR, 'uCurt', T.curtain, 'uSeats', T.seats, 'uLinen', T.linen, 'uBeam', Fb.beam.t, 'uNoise', T.noise]); geo(u)
+    const spill = Math.max(0, lk.spill || 0); this._tp('room'); { const p = spill || wy.door || wy.sign || wy.x || wy.sw ? P.way : P.room, u = p.u; gl.useProgram(p); this._bind(p, ['uA', Fb.A.t, 'uB1', Fb.d1.t, 'uWide', Fb.d2.t, 'uState', Fb.s0.t, 'uMask', Fb.mask.t, 'uHouse', T.house, 'uL', T.lightL, 'uM', T.lightM, 'uR', T.lightR, 'uCurt', T.curtain, 'uSeats', T.seats, 'uLinen', T.linen, 'uBeam', Fb.beam.t, 'uNoise', T.noise]); geo(u)
       const cu = L.curtain, eL = cu ? cu.x : S.x - S.w * .05, eR = cu ? cu.x + cu.w : S.x + S.w * 1.05
       gl.uniform2f(u.uRes, this.W, this.H); gl.uniform2f(u.uPlate, L.w, L.h); gl.uniform4f(u.uC2P, c2px, c2py, V.x, V.y); gl.uniform4f(u.uScr, S.x, S.y, S.w, S.h); gl.uniform4f(u.uCW, eL, eR, curtain, this.curtV); { const ci = this.plates.curtain, iw = ci.naturalWidth || ci.width, full = !cu || Math.abs(iw - L.w) < 4; gl.uniform4f(u.uCuR, full ? 0 : cu.x, full ? 0 : cu.y, full ? L.w : cu.w, full ? L.h : cu.h) }
       const sg = L.sign; gl.uniform4f(u.uSign, sg ? sg.x : -9, sg ? sg.y : -9, sg ? sg.w : 0, sg ? sg.h : 0); for (let i = 0; i < 2; i++) { const k = L.candles?.[i], t = time * (1 + i * .13) + i * 40; this.cand[i * 4] = k ? k[0] : -9999; this.cand[i * 4 + 1] = k ? k[1] : -9999; this.cand[i * 4 + 2] = k ? (.82 + .10 * Math.sin(t * 5.1) + .06 * Math.sin(t * 9.7 + 1) + .05 * Math.sin(t * 2.3)) * (lk.candles ?? 1) : 0; this.cand[i * 4 + 3] = Math.sin(t * 1.7) * 2 + Math.sin(t * 4.3) } gl.uniform4fv(u.uCandle, this.cand); const wall = S.y + S.h * 1.04; gl.uniform4f(u.uZones, wall, wall + S.h * .16, 0, 0)
-      gl.uniform1f(u.uHouseL, house); gl.uniform1f(u.uRoom, .62 * (lk.room ?? 1)); gl.uniform1f(u.uBlank, blank); gl.uniform1f(u.uTime, time % 3600); gl.uniform1f(u.uHasSeats, seats ? 1 : 0); gl.uniform1f(u.uBeamA, beamA * .46); gl.uniform1f(u.uDim, th?.dim ?? 1); gl.uniform1f(u.uHal, lk.halation ?? 1); this._draw(p, null) }
+      if (p === P.way) { gl.uniform4f(u.uWay, wy.door, wy.sign * (.94 + .06 * Math.sin(time * 9.1) * Math.sin(time * 2.7)), sg ? wy.x : 0, sg ? wy.sw : 0); gl.uniform2f(u.uWho, clamp(th?.doorWho || 0), spill) } gl.uniform1f(u.uHouseL, house); gl.uniform1f(u.uRoom, .62 * (lk.room ?? 1)); gl.uniform1f(u.uBlank, blank); gl.uniform1f(u.uTime, time % 3600); gl.uniform1f(u.uHasSeats, seats ? 1 : 0); gl.uniform1f(u.uBeamA, beamA * .46); gl.uniform1f(u.uDim, th?.dim ?? 1); gl.uniform1f(u.uHal, lk.halation ?? 1); this._draw(p, null) }
     // ---- motes
     this._tp('dust'); if (dustA > 0 && lamp > .01) { const p = P.dust, u = p.u; gl.useProgram(p); this._bind(p, ['uWide', Fb.d2.t, 'uMask', Fb.mask.t]); geo(u); gl.uniform1f(u.uTime, time % 3600); gl.uniform1f(u.uPt, Math.max(.8, this.H / 900)); gl.uniform1f(u.uA, .55 * dustA); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, 460); gl.disable(gl.BLEND) }
     this._tp('end')

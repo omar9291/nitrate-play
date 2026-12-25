@@ -1,6 +1,7 @@
 // The paper stage of KLEINLICHT. Everything is black paper in front of a lamp:
 // a sheet is black with an alpha, two crossing sheets get darker by themselves, a hole lets the lamp through.
 import { FW, FH, GROUND, TAU, clamp, lerp, smooth, rnd } from './const.js'
+import './sets2.js'                  // the places of the second half, they announce themselves with addSet
 
 let props = null                     // puppets.drawProp once that module is there
 import('./puppets.js').then(m => { props = m.drawProp || null }).catch(() => {})
@@ -659,15 +660,26 @@ function buildRoof(S) {
   for (const [x, y, k, v, p] of [[620, 80, .7, 3, .2], [1240, 40, .85, 4, .25]]) S.clouds.push({ s: S.cs, x, y, k, v, p, a: .5 })
 }
 
-export function buildSet(id, seed = 1) {
-  const W = { square: 2400, river: 2000, rampart: 1800, roof: 1600 }[id]; if (!W) throw Error('no such set: ' + id)
-  const S = new PaperSet(id, W, seed); S.cs = cloudSprite(S, 420, 170, .3, seed + 60)
-  ;({ square: buildSquare, river: buildRiver, rampart: buildRampart, roof: buildRoof })[id](S)
+// More places live in other files (sets2.js). addSet('id', { width, build(S), leafy, wings: [left, right], own }) puts one on the list.
+// build may be a generator: every yield is a place where the work can pause, see setMaker. own: build returns its own object, no paper stage around it.
+// The table hangs on the function itself, because sets2.js calls it while this file is still being read (the two files need each other).
+export function addSet(id, o) { (addSet.list ||= {})[id] = o }
+const OLD = { square: [2400, buildSquare, 0, 'trunk', 'column'], river: [2000, buildRiver, 9, 'trunk', 'trunk'], rampart: [1800, buildRampart, 6, 'trunk', 'box'], roof: [1600, buildRoof, 0, 'drape', 'drape'] }
+for (const id in OLD) { const [width, build, leafy, a, b] = OLD[id]; addSet(id, { width, build, leafy, wings: [a, b] }) }
+function * making(id, seed, opts) {
+  const o = addSet.list[id]; if (!o) throw Error('no such set: ' + id)
+  const run = function * (S) { const r = o.build(S); return r && typeof r.next === 'function' ? yield * r : r }
+  if (o.own) { const S = yield * run({ id, seed, opts }); S.opts = opts; return S }
+  const S = new PaperSet(id, o.width, seed); S.opts = opts; S.cs = cloudSprite(S, 420, 170, .3, seed + 60); yield * run(S)
   if (id === 'roof') { const b = S.drawBack.bind(S); S.drawBack = (ctx, cam, t, env = {}) => b(ctx, cam, t, env.night == null ? { ...env, night: 1 } : env) }
-  S.leafy = { square: 0, river: 9, rampart: 6, roof: 0 }[id]
-  const w = { square: ['trunk', 'column'], river: ['trunk', 'trunk'], rampart: ['trunk', 'box'], roof: ['drape', 'drape'] }[id]; wing(S, -1, w[0]); wing(S, 1, w[1])
+  S.leafy = o.leafy || 0; const w = o.wings || []; if (w[0]) wing(S, -1, w[0]); if (w[1]) wing(S, 1, w[1])
   return S.finish()
 }
+export function buildSet(id, seed = 1, opts = {}) { const g = making(id, seed, opts); let r; do r = g.next(); while (!r.done); return r.value }
+// The same work in small pieces, for behind a title card: const m = setMaker('cutting', 11); every picture m.step(4) -> the set when it is ready, else null.
+export function setMaker(id, seed = 1, opts = {}) { const g = making(id, seed, opts); let set = null; return { get set() { return set }, step(ms = 4) { const t = performance.now(); while (!set) { const r = g.next(); if (r.done) set = r.value; else if (performance.now() - t >= ms) break } return set }, finish() { while (!this.step(1e9)); return set } } }
+// everything a new place needs from here
+export const SKIT = { mk, fibres, arc, box, spiral, bez, star, drop, poly, ribbon, Plane, PaperSet, setAt, FIG, fig, quick, HANDP, pretzel, curl, signArm, win, tiles, house, door, chimney, crown, tree, fir, tuft, fern, lamppost, floorSheet, burrow, root, ivy, poster, nest, perch, flock, passer, bunting, flag, washing, hills, town, wing, makeSky, cloudSprite, puffSprite, glow: () => GLOW ||= glowSprite(), haze: () => HAZE ||= hazeSprite() }
 
 /* ------------------------------------------------------------------ the lens: what the professor sees */
 let HALL = null
